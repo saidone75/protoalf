@@ -31,6 +31,7 @@ class RepositoryBenchmarkTest {
     private final java.util.concurrent.ExecutorService httpExecutor = Executors.newCachedThreadPool();
     private final AtomicInteger logins = new AtomicInteger();
     private final AtomicInteger nodeReads = new AtomicInteger();
+    private final java.util.Set<java.net.SocketAddress> grpcConnections = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean mismatch;
     private volatile boolean failMeasured;
     private volatile boolean stallContent;
@@ -45,6 +46,13 @@ class RepositoryBenchmarkTest {
                 .setType("{" + CM + "}content").addAspects("{" + CM + "}titled")
                 .addAspects("{http://www.alfresco.org/model/system/1.0}referenceable").build();
         grpc = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .intercept(new io.grpc.ServerInterceptor() {
+                    @Override public <Q, S> io.grpc.ServerCall.Listener<Q> interceptCall(io.grpc.ServerCall<Q, S> call,
+                            io.grpc.Metadata headers, io.grpc.ServerCallHandler<Q, S> next) {
+                        grpcConnections.add(call.getAttributes().get(io.grpc.Grpc.TRANSPORT_ATTR_REMOTE_ADDR));
+                        return next.startCall(call, headers);
+                    }
+                })
                 .addService(new AuthenticationServiceGrpc.AuthenticationServiceImplBase() {
                     @Override public void authenticate(LoginRequest request, StreamObserver<LoginResponse> observer) {
                         observer.onNext(LoginResponse.newBuilder().setTicket("grpc-private-ticket").build()); observer.onCompleted();
@@ -184,6 +192,16 @@ class RepositoryBenchmarkTest {
                     assertThatThrownBy(() -> client.download("doc", java.io.OutputStream.nullOutputStream()))
                             .isInstanceOf(java.net.http.HttpTimeoutException.class));
         } finally { releaseBody.countDown(); }
+    }
+
+    @Test
+    void channelPoolUsesSeparateTransportConnections() throws Exception {
+        RepositoryBenchmark.run(config("channels", "--scenarios=download", "--protocols=grpc", "--grpc-channels=4",
+                "--concurrency=4", "--requests=8", "--warmup=4", "--repetitions=1"));
+        assertThat(grpcConnections).hasSize(4);
+        var report = BenchmarkJson.parse(Files.readString(temporary.resolve("channels/report.json")));
+        assertThat(BenchmarkJson.field(BenchmarkJson.child(report, "configuration"), "grpcChannels").getNumberValue()).isEqualTo(4);
+        assertThat(BenchmarkJson.text(report, "status")).isEqualTo("completed");
     }
 
 }

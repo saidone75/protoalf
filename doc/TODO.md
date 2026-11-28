@@ -8,49 +8,57 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     The unauthenticated MCP endpoint uses `8090:8090`; the active Java debugger uses `8888:8888`. These mappings do not restrict access to localhost, despite the stack being intended for local development. Bind development ports to `127.0.0.1` and enable the debugger through an explicit profile.
 
-2. **Reuse extracted text across paged reads.**
+2. **High priority: introduce a configurable channel pool for concurrent content transfers.**
+
+    Sources: `protoalf-client/.../AlfrescoGrpcChannels.java`, `ContentServiceClient.java`, MCP client configuration, and `doc/BENCHMARK.md`.
+
+    A live ACS experiment on 2026-11-28 compared one and four reusable gRPC channels with the same SHA-256-verified 100 MiB fixture and unchanged TLS/server settings. With four concurrent downloads, median throughput increased from 773 to 1159 MiB/s (approximately 50%) and median per-repetition p95 fell from 560 to 361 ms. There was no improvement for one concurrent download; all requests succeeded.
+
+    Add a small, bounded, configurable pool for concurrent content transfers, sharing ticket authentication and reusing channels across requests. Define ownership, routing and shutdown behavior; retain a single-channel option and avoid creating a channel per request. Validate resource limits, cancellation and preservation of call options. Re-run the live benchmark before selecting defaults, including a fresh REST comparison; the experiment does not isolate the underlying connection bottleneck or explain the entire REST/gRPC gap. The benchmark already supports `--grpc-channels`; production clients are unchanged.
+
+3. **Reuse extracted text across paged reads.**
 
     Source: `protoalf-platform/.../ContentFetcher.java`, `toText`.
 
     Every read can transform the entire PDF or Office document before applying the requested byte offset. Reading many slices can repeat the full transformation many times. Reuse extraction results with bounded retention, keyed by document/content version and the relevant caller permission context. Test invalidation after content changes and prevent reuse across unauthorized callers.
 
-3. **Process trashcan purges in bounded batches.**
+4. **Process trashcan purges in bounded batches.**
 
     Source: `protoalf-platform/.../GrpcNodeArchiveService.java`, `purgeAllArchivedNodes`.
 
     The current implementation collects every reference in memory and purges them in one transaction. For large trashcans, use a background job with bounded batches, progress reporting, and defined cancellation/retry behavior. Account for concurrent deletions and pagination changes; validate behavior against a live repository.
 
-4. **Preserve configured stub options during uploads.**
+5. **Preserve configured stub options during uploads.**
 
     Source: `protoalf-client/.../ContentServiceClient.java`, `uploadContent`.
 
     Uploads create a new asynchronous stub from `stub.getChannel()`, losing options attached to the original stub, such as compression or per-call credentials. Make unary and streaming call configuration consistent and add regression tests for configured call options.
 
-5. **Add live ACS integration tests to CI.**
+6. **Add live ACS integration tests to CI.**
 
     Sources: `.github/workflows/ci.yml` and module test suites.
 
     Existing coverage primarily uses mocks and in-process gRPC servers. Exercise real permissions, authentication context isolation, rollback, frozen versions, and text transformations. Include the regressions above and validate the packaged/shaded platform module in its actual runtime.
 
-6. **Make protocol compatibility explicit.**
+7. **Make protocol compatibility explicit.**
 
     Source: `proto/protoalf/v1/alfresco.proto`.
 
     Former property field numbers are correctly reserved, but incompatible clients and servers still use `protoalf.v1`. Old property fields can be ignored as unknown fields instead of producing a clear incompatibility error. Define a versioning or compatibility negotiation policy and reject incompatible writes before mutation. Add automated schema compatibility checks and tests with mismatched client/server contracts.
 
-7. **Extract and document property conversion.**
+8. **Extract and document property conversion.**
 
     Sources: `protoalf-platform/.../NodeWriter.java`, `NodeMapper.java`, and the typed property API.
 
     Keep the single typed map and explicit scalar/list distinction, but move conversion and validation into a dedicated component. Document supported Alfresco datatypes and representations that cannot round-trip without information loss, especially multilingual text and additional dictionary types. Test read/write symmetry and explicit rejection of unsupported types.
 
-8. **Exercise listing pagination under concurrent mutations.**
+9. **Exercise listing pagination under concurrent mutations.**
 
     Source: `protoalf-platform/.../GrpcFileFolderService.java`, `list`.
 
     Exact counts are now optional through count_total, with exact counting preserved for existing callers and totalItems=-1 when disabled. Paging offsets, page sizes and continuation are covered by unit tests, and the independent-page semantics are documented. Add live integration cases with concurrent creates, deletes and renames and heterogeneous ACLs to exercise page shifts, omissions and repeated entries across requests; the API does not provide snapshot isolation.
 
-9. **Consolidate startup scripts and escape provisioning JSON correctly.**
+10. **Consolidate startup scripts and escape provisioning JSON correctly.**
 
     Sources: `run.sh`, `run-docker.sh`, their Windows equivalents, and `docker/mcp-user.sh`.
 
@@ -80,7 +88,7 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
     Sources: `protoalf-platform/.../ContentFetcher.java`, `GrpcContentService.java`.
 
-    Implement the bounded extraction reuse described in code review item 2. Additionally, consider streaming extracted UTF-8 text so sequential consumers can use one extraction and one RPC instead of repeatedly reopening and paging the representation. Preserve character boundaries, cancellation and backpressure; recheck access for every new request and invalidate cached output when the content changes.
+    Implement the bounded extraction reuse described in code review item 3. Additionally, consider streaming extracted UTF-8 text so sequential consumers can use one extraction and one RPC instead of repeatedly reopening and paging the representation. Preserve character boundaries, cancellation and backpressure; recheck access for every new request and invalidate cached output when the content changes.
 
 4. **High priority for bulk workloads: add bounded batch operations.**
 
@@ -110,7 +118,7 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
     Sources: `protoalf-platform/.../GrpcVersionService.java`, `GrpcNodeArchiveService.java`.
 
-    Version history always returns every version with a complete frozen-node snapshot. Add a metadata-only mode and optional snapshot expansion, and investigate bounded history retrieval for documents with many versions. For trashcan purges, implement the bounded background processing described in code review item 3 instead of collecting all references and purging them in one transaction.
+    Version history always returns every version with a complete frozen-node snapshot. Add a metadata-only mode and optional snapshot expansion, and investigate bounded history retrieval for documents with many versions. For trashcan purges, implement the bounded background processing described in code review item 4 instead of collecting all references and purging them in one transaction.
 
 9. **Extend the REST versus gRPC benchmark and server profiling (partially completed).**
 

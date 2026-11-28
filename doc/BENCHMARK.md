@@ -111,6 +111,29 @@ Repeat with larger text slices (up to `2097152`) to quantify the effect of repea
 
 Run `run.sh --help` for all options. `--requests` and `--warmup` count total operations per protocol/scenario/concurrency/repetition cell, not per worker. Existing result directories must be empty; use a new output directory for each run. Build artifacts and default results remain under ignored `target/` directories.
 
+## Diagnosing shared-channel throughput
+
+The low-level runner accepts `--grpc-channels=1` (default) through `64`. It creates independent, reusable channels and distributes gRPC requests round-robin across them, sharing the same authenticated ticket provider. Warmup and request counts must cover all channels. Channel count is recorded in configuration and per-cell summaries; production clients are unchanged.
+
+To isolate connection sharing, compare `--grpc-channels=1` and `--grpc-channels=4` on the same 100 MiB fixture with `--protocols=grpc --concurrency=1,4`, identical TLS and warmup settings, and separate output directories. Repeat in 1/4/4/1 order to reduce ordering effects. Check established TCP connections while the runner is active, and compare per-repetition throughput and p95 rather than assuming multiple logical channels imply independent connections. The local harness test explicitly verifies four distinct transport connections.
+
+This experiment does not change server worker limits, download chunks, flow-control settings or TLS. A throughput increase identifies a shared-connection bottleneck but does not by itself distinguish event-loop CPU, TLS processing and HTTP/2 flow control within that connection.
+
+### Local channel-pool experiment, 2026-11-28
+
+A controlled gRPC-only run used the existing SHA-256-verified 100 MiB fixture, unchanged TLS/server settings, 16 requests and 4 warmups per cell, and three repetitions per profile. Pool sizes were executed in 1/4/4/1 order, giving six repetitions per channel-count/concurrency cell. All requests succeeded.
+
+| Channels | Concurrent downloads | Median MiB/s | Median per-repetition p95 ms |
+|---|---:|---:|---:|
+| 1 | 1 | 701.83 | 157.17 |
+| 4 | 1 | 691.95 | 179.85 |
+| 1 | 4 | 773.42 | 559.51 |
+| 4 | 4 | 1158.86 | 361.32 |
+
+Four channels improved concurrent throughput by approximately 50% and reduced p95 by approximately 35%, while providing no benefit for one concurrent download. This supports a bottleneck in the shared-connection path; it does not isolate event-loop CPU, TLS processing or HTTP/2 flow control, nor establish that channels explain the entire earlier REST/gRPC gap. REST was not remeasured in this experiment.
+
+Raw reports, samples, socket counts, startup/shutdown logs and `comparison.json` are retained locally under `benchmark-results/channel-probe-20261128T213004Z/` (ignored by Git). The stack was stopped afterwards and volumes preserved. Only the benchmark supports the experimental channel pool; production channel creation is unchanged.
+
 ## Workloads and comparability
 
 | Scenario | REST | gRPC | One timed operation |

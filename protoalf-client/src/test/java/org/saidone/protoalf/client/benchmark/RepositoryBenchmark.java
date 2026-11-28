@@ -36,11 +36,11 @@ public final class RepositoryBenchmark {
     record Config(String rest, String host, int port, String ca, String authority, String username, String password,
                   List<String> nodes, String folder, List<String> scenarios, List<String> protocols,
                   List<Integer> concurrency, int requests, int warmup, int repetitions, int pageSize,
-                  int textChunk, Duration timeout, Path output, String label) {
+                  int textChunk, Duration timeout, Path output, String label, int grpcChannels) {
         static Config parse(String[] arguments, Map<String, String> env) {
             var options = new HashMap<String, String>();
             Set<String> allowed = Set.of("nodes", "folder", "scenarios", "protocols", "concurrency", "requests",
-                    "warmup", "repetitions", "page-size", "text-chunk-bytes", "timeout-seconds", "output", "label");
+                    "warmup", "repetitions", "page-size", "text-chunk-bytes", "timeout-seconds", "output", "label", "grpc-channels");
             for (String argument : arguments) {
                 String[] parts = argument.replaceFirst("^--", "").split("=", 2);
                 if (!argument.startsWith("--") || parts.length != 2 || !allowed.contains(parts[0])
@@ -71,7 +71,7 @@ public final class RepositoryBenchmark {
                     number(options, "text-chunk-bytes", 100_000, 4, 2 * 1024 * 1024),
                     Duration.ofSeconds(number(options, "timeout-seconds", 30, 1, 3600)),
                     Path.of(options.getOrDefault("output", "protoalf-client/target/benchmark/" + Instant.now().toString().replace(':', '-'))),
-                    options.getOrDefault("label", "warm-cache"));
+                    options.getOrDefault("label", "warm-cache"), number(options, "grpc-channels", 1, 1, 64));
         }
         private static List<String> csv(String value) {
             if (value.isBlank()) return List.of();
@@ -93,7 +93,7 @@ public final class RepositoryBenchmark {
         if (Arrays.asList(args).contains("--help")) {
             System.out.println("""
                     RepositoryBenchmark --nodes=ID[,ID] [--folder=-root-] [--scenarios=node,list,list-no-count,download,text]
-                      [--protocols=rest,grpc] [--concurrency=1,4,8] [--requests=200] [--warmup=20]
+                      [--protocols=rest,grpc] [--grpc-channels=1] [--concurrency=1,4,8] [--requests=200] [--warmup=20]
                       [--repetitions=3] [--page-size=100] [--text-chunk-bytes=100000]
                       [--timeout-seconds=30] [--output=DIRECTORY] [--label=warm-cache]
                     Environment: BENCH_PASSWORD (required), BENCH_USERNAME (mcp), BENCH_REST_URL,
@@ -118,25 +118,39 @@ public final class RepositoryBenchmark {
         report.put("java", System.getProperty("java.version")); report.put("os", System.getProperty("os.name"));
         report.put("gitRevision", System.getenv().getOrDefault("BENCH_GIT_REVISION", "unknown"));
         report.put("configuration", Map.ofEntries(Map.entry("restUrl", config.rest), Map.entry("grpcHost", config.host),
-                Map.entry("grpcPort", config.port), Map.entry("grpcTls", !config.ca.isBlank()),
+                Map.entry("grpcChannels", config.grpcChannels), Map.entry("grpcPort", config.port), Map.entry("grpcTls", !config.ca.isBlank()),
                 Map.entry("nodes", config.nodes), Map.entry("folder", config.folder), Map.entry("scenarios", config.scenarios),
                 Map.entry("protocols", config.protocols), Map.entry("concurrency", config.concurrency),
                 Map.entry("requests", config.requests), Map.entry("warmup", config.warmup), Map.entry("repetitions", config.repetitions),
                 Map.entry("pageSize", config.pageSize), Map.entry("textChunkBytes", config.textChunk),
                 Map.entry("timeoutSeconds", config.timeout.toSeconds())));
         report.put("runs", runs);
-        ManagedChannel channel = null;
+        var channels = new ArrayList<ManagedChannel>();
+        var nodeClients = new ArrayList<NodeServiceClient>();
+        var fileClients = new ArrayList<FileFolderServiceClient>();
+        var contentClients = new ArrayList<ContentServiceClient>();
         var deadlines = new java.util.concurrent.ScheduledThreadPoolExecutor(1, task -> {
             var thread = new Thread(task, "benchmark-deadline"); thread.setDaemon(true); return thread;
         });
         deadlines.setRemoveOnCancelPolicy(true);
         try (var rest = new BenchmarkRestClient(config.rest, config.timeout);
              var raw = Files.newBufferedWriter(config.output.resolve("samples.csv"), StandardOpenOption.CREATE_NEW)) {
-            channel = config.protocols.contains("grpc") ? AlfrescoGrpcChannels.create(config.host, config.port, config.ca, config.authority) : null;
+            if (config.protocols.contains("grpc")) {
+                if (config.warmup < config.grpcChannels || config.requests < config.grpcChannels)
+                    throw new IllegalArgumentException("Warmup and requests must cover every gRPC channel");
+                for (int index = 0; index < config.grpcChannels; index++)
+                    channels.add(AlfrescoGrpcChannels.create(config.host, config.port, config.ca, config.authority));
+            }
+            var channel = channels.isEmpty() ? null : channels.get(0);
             var tickets = channel == null ? null : new AuthenticationServiceClient(channel, config.username, config.password, config.timeout);
-            var nodes = channel == null ? null : new NodeServiceClient(channel, tickets, config.timeout);
-            var files = channel == null ? null : new FileFolderServiceClient(channel, tickets, config.timeout);
-            var content = channel == null ? null : new ContentServiceClient(channel, tickets, config.timeout);
+            for (var item : channels) {
+                nodeClients.add(new NodeServiceClient(item, tickets, config.timeout));
+                fileClients.add(new FileFolderServiceClient(item, tickets, config.timeout));
+                contentClients.add(new ContentServiceClient(item, tickets, config.timeout));
+            }
+            var nodes = nodeClients.isEmpty() ? null : nodeClients.get(0);
+            var files = fileClients.isEmpty() ? null : fileClients.get(0);
+            var content = contentClients.isEmpty() ? null : contentClients.get(0);
             var prefixes = new HashMap<String, String>();
             if (config.protocols.contains("grpc")) {
                 tickets.ticket();
@@ -182,27 +196,28 @@ public final class RepositoryBenchmark {
                         if ((scenario.equals("text") || scenario.equals("list-no-count")) && protocol.equals("rest")) continue;
                         BenchmarkRunner.Operation operation = index -> {
                             String id = config.nodes.isEmpty() ? "" : config.nodes.get(index % config.nodes.size());
+                            int connection = channels.isEmpty() ? 0 : index % channels.size();
                             return switch (scenario) {
                                 case "node" -> {
-                                    if (protocol.equals("rest")) rest.node(id); else nodes.getNode(id);
+                                    if (protocol.equals("rest")) rest.node(id); else nodeClients.get(connection).getNode(id);
                                     yield new BenchmarkRunner.Work(1, 0);
                                 }
                                 case "list", "list-no-count" -> {
                                     if (protocol.equals("rest"))
                                         yield new BenchmarkRunner.Work(BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesCount(), 0);
-                                    val page = scenario.equals("list-no-count") ? files.list(config.folder, 0, config.pageSize, false) : files.list(config.folder, 0, config.pageSize);
+                                    val page = scenario.equals("list-no-count") ? fileClients.get(connection).list(config.folder, 0, config.pageSize, false) : fileClients.get(connection).list(config.folder, 0, config.pageSize);
                                     if (scenario.equals("list-no-count") && page.getTotalItems() != -1)
                                         throw new IllegalStateException("Platform did not disable exact counting");
                                     yield new BenchmarkRunner.Work(page.getEntriesCount(), 0);
                                 }
                                 case "download" -> {
                                     var sink = new Sink(false);
-                                    if (protocol.equals("rest")) rest.download(id, sink); else content.downloadContent(id, sink);
+                                    if (protocol.equals("rest")) rest.download(id, sink); else contentClients.get(connection).downloadContent(id, sink);
                                     yield new BenchmarkRunner.Work(1, sink.count);
                                 }
                                 case "text" -> {
                                     try (var context = io.grpc.Context.current().withDeadlineAfter(config.timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS, deadlines)) {
-                                        yield context.call(() -> text(content, id, config.textChunk, config.timeout));
+                                        yield context.call(() -> text(contentClients.get(connection), id, config.textChunk, config.timeout));
                                     }
                                 }
                                 default -> throw new IllegalStateException();
@@ -213,6 +228,7 @@ public final class RepositoryBenchmark {
                         var measured = BenchmarkRunner.run(concurrency, config.requests, operation);
                         var summary = new TreeMap<String, Object>(measured.summary());
                         summary.put("scenario", scenario); summary.put("protocol", protocol);
+                        summary.put("grpcChannels", protocol.equals("grpc") ? config.grpcChannels : 0);
                         summary.put("concurrency", concurrency); summary.put("repetition", repetition);
                         summary.put("latencyScope", scenario.equals("text") ? "whole document, all text pages" : "whole operation, including body consumption");
                         runs.add(summary);
@@ -237,7 +253,8 @@ public final class RepositoryBenchmark {
             deadlines.shutdownNow();
             report.put("finished", Instant.now().toString());
             Files.writeString(config.output.resolve("report.json"), BenchmarkJson.print(report));
-            if (channel != null) { channel.shutdownNow(); channel.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); }
+            channels.forEach(ManagedChannel::shutdownNow);
+            for (var channel : channels) channel.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
         }
     }
 
