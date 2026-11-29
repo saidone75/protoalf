@@ -1,10 +1,12 @@
 package org.saidone.protoalf.client.benchmark;
 
+import com.google.protobuf.FieldMask;
+
 import com.google.protobuf.Struct;
-import io.grpc.ManagedChannel;
 import lombok.val;
 import org.saidone.protoalf.api.Node;
 import org.saidone.protoalf.client.AlfrescoGrpcChannels;
+import org.saidone.protoalf.client.AlfrescoGrpcChannelPool;
 import org.saidone.protoalf.client.AuthenticationServiceClient;
 import org.saidone.protoalf.client.ContentServiceClient;
 import org.saidone.protoalf.client.DictionaryServiceClient;
@@ -31,16 +33,18 @@ import java.util.TreeSet;
 
 /** Opt-in live benchmark; intentionally not named *Test or *IT and never discovers or modifies fixtures. */
 public final class RepositoryBenchmark {
+
+    private static final FieldMask LISTING_FIELDS = FieldMask.newBuilder().addPaths("name").addPaths("properties").build();
     private RepositoryBenchmark() {}
 
     record Config(String rest, String host, int port, String ca, String authority, String username, String password,
                   List<String> nodes, String folder, List<String> scenarios, List<String> protocols,
                   List<Integer> concurrency, int requests, int warmup, int repetitions, int pageSize,
-                  int textChunk, Duration timeout, Path output, String label) {
+                  int textChunk, Duration timeout, Path output, String label, int grpcChannels) {
         static Config parse(String[] arguments, Map<String, String> env) {
             var options = new HashMap<String, String>();
             Set<String> allowed = Set.of("nodes", "folder", "scenarios", "protocols", "concurrency", "requests",
-                    "warmup", "repetitions", "page-size", "text-chunk-bytes", "timeout-seconds", "output", "label");
+                    "warmup", "repetitions", "page-size", "text-chunk-bytes", "timeout-seconds", "output", "label", "grpc-channels");
             for (String argument : arguments) {
                 String[] parts = argument.replaceFirst("^--", "").split("=", 2);
                 if (!argument.startsWith("--") || parts.length != 2 || !allowed.contains(parts[0])
@@ -71,7 +75,7 @@ public final class RepositoryBenchmark {
                     number(options, "text-chunk-bytes", 100_000, 4, 2 * 1024 * 1024),
                     Duration.ofSeconds(number(options, "timeout-seconds", 30, 1, 3600)),
                     Path.of(options.getOrDefault("output", "protoalf-client/target/benchmark/" + Instant.now().toString().replace(':', '-'))),
-                    options.getOrDefault("label", "warm-cache"));
+                    options.getOrDefault("label", "warm-cache"), number(options, "grpc-channels", 1, 1, 64));
         }
         private static List<String> csv(String value) {
             if (value.isBlank()) return List.of();
@@ -93,7 +97,7 @@ public final class RepositoryBenchmark {
         if (Arrays.asList(args).contains("--help")) {
             System.out.println("""
                     RepositoryBenchmark --nodes=ID[,ID] [--folder=-root-] [--scenarios=node,list,list-no-count,download,text]
-                      [--protocols=rest,grpc] [--concurrency=1,4,8] [--requests=200] [--warmup=20]
+                      [--protocols=rest,grpc] [--grpc-channels=1] [--concurrency=1,4,8] [--requests=200] [--warmup=20]
                       [--repetitions=3] [--page-size=100] [--text-chunk-bytes=100000]
                       [--timeout-seconds=30] [--output=DIRECTORY] [--label=warm-cache]
                     Environment: BENCH_PASSWORD (required), BENCH_USERNAME (mcp), BENCH_REST_URL,
@@ -118,25 +122,31 @@ public final class RepositoryBenchmark {
         report.put("java", System.getProperty("java.version")); report.put("os", System.getProperty("os.name"));
         report.put("gitRevision", System.getenv().getOrDefault("BENCH_GIT_REVISION", "unknown"));
         report.put("configuration", Map.ofEntries(Map.entry("restUrl", config.rest), Map.entry("grpcHost", config.host),
-                Map.entry("grpcPort", config.port), Map.entry("grpcTls", !config.ca.isBlank()),
+                Map.entry("grpcChannels", config.grpcChannels), Map.entry("grpcPort", config.port), Map.entry("grpcTls", !config.ca.isBlank()),
                 Map.entry("nodes", config.nodes), Map.entry("folder", config.folder), Map.entry("scenarios", config.scenarios),
                 Map.entry("protocols", config.protocols), Map.entry("concurrency", config.concurrency),
                 Map.entry("requests", config.requests), Map.entry("warmup", config.warmup), Map.entry("repetitions", config.repetitions),
                 Map.entry("pageSize", config.pageSize), Map.entry("textChunkBytes", config.textChunk),
+                Map.entry("listingFields", LISTING_FIELDS.getPathsList()),
                 Map.entry("timeoutSeconds", config.timeout.toSeconds())));
         report.put("runs", runs);
-        ManagedChannel channel = null;
+        AlfrescoGrpcChannelPool pool = null;
         var deadlines = new java.util.concurrent.ScheduledThreadPoolExecutor(1, task -> {
             var thread = new Thread(task, "benchmark-deadline"); thread.setDaemon(true); return thread;
         });
         deadlines.setRemoveOnCancelPolicy(true);
         try (var rest = new BenchmarkRestClient(config.rest, config.timeout);
              var raw = Files.newBufferedWriter(config.output.resolve("samples.csv"), StandardOpenOption.CREATE_NEW)) {
-            channel = config.protocols.contains("grpc") ? AlfrescoGrpcChannels.create(config.host, config.port, config.ca, config.authority) : null;
-            var tickets = channel == null ? null : new AuthenticationServiceClient(channel, config.username, config.password, config.timeout);
-            var nodes = channel == null ? null : new NodeServiceClient(channel, tickets, config.timeout);
-            var files = channel == null ? null : new FileFolderServiceClient(channel, tickets, config.timeout);
-            var content = channel == null ? null : new ContentServiceClient(channel, tickets, config.timeout);
+            if (config.protocols.contains("grpc")) {
+                if (config.warmup < config.grpcChannels || config.requests < config.grpcChannels)
+                    throw new IllegalArgumentException("Warmup and requests must cover every gRPC channel");
+                pool = AlfrescoGrpcChannels.createPool(config.host, config.port, config.ca, config.authority, config.grpcChannels);
+            }
+            val channel = pool == null ? null : pool.primary();
+            val tickets = channel == null ? null : new AuthenticationServiceClient(channel, config.username, config.password, config.timeout);
+            val nodes = channel == null ? null : new NodeServiceClient(channel, tickets, config.timeout);
+            val files = channel == null ? null : new FileFolderServiceClient(channel, tickets, config.timeout);
+            val content = pool == null ? null : new ContentServiceClient(pool, tickets, config.timeout);
             var prefixes = new HashMap<String, String>();
             if (config.protocols.contains("grpc")) {
                 tickets.ticket();
@@ -168,8 +178,8 @@ public final class RepositoryBenchmark {
             if ((config.scenarios.contains("list") || config.scenarios.contains("list-no-count")) && config.protocols.containsAll(List.of("rest", "grpc"))) {
                 var left = new ArrayList<String>();
                 for (var entry : BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesList())
-                    left.add(signature(BenchmarkJson.child(entry.getStructValue(), "entry")));
-                var right = files.list(config.folder, 0, config.pageSize).getEntriesList().stream().map(node -> signature(node, prefixes)).toList();
+                    left.add(listingSignature(BenchmarkJson.child(entry.getStructValue(), "entry")));
+                var right = files.list(config.folder, 0, config.pageSize, true, LISTING_FIELDS).getEntriesList().stream().map(RepositoryBenchmark::listingSignature).toList();
                 requireEqual(left, right, "Folder page/order mismatch");
             }
             report.put("corpus", corpus);
@@ -190,7 +200,7 @@ public final class RepositoryBenchmark {
                                 case "list", "list-no-count" -> {
                                     if (protocol.equals("rest"))
                                         yield new BenchmarkRunner.Work(BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesCount(), 0);
-                                    val page = scenario.equals("list-no-count") ? files.list(config.folder, 0, config.pageSize, false) : files.list(config.folder, 0, config.pageSize);
+                                    val page = files.list(config.folder, 0, config.pageSize, !scenario.equals("list-no-count"), LISTING_FIELDS);
                                     if (scenario.equals("list-no-count") && page.getTotalItems() != -1)
                                         throw new IllegalStateException("Platform did not disable exact counting");
                                     yield new BenchmarkRunner.Work(page.getEntriesCount(), 0);
@@ -213,6 +223,8 @@ public final class RepositoryBenchmark {
                         var measured = BenchmarkRunner.run(concurrency, config.requests, operation);
                         var summary = new TreeMap<String, Object>(measured.summary());
                         summary.put("scenario", scenario); summary.put("protocol", protocol);
+                        val contentOperation = scenario.equals("download") || scenario.equals("text");
+                        summary.put("grpcChannels", protocol.equals("grpc") ? (contentOperation ? config.grpcChannels : 1) : 0);
                         summary.put("concurrency", concurrency); summary.put("repetition", repetition);
                         summary.put("latencyScope", scenario.equals("text") ? "whole document, all text pages" : "whole operation, including body consumption");
                         runs.add(summary);
@@ -237,7 +249,8 @@ public final class RepositoryBenchmark {
             deadlines.shutdownNow();
             report.put("finished", Instant.now().toString());
             Files.writeString(config.output.resolve("report.json"), BenchmarkJson.print(report));
-            if (channel != null) { channel.shutdownNow(); channel.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); }
+            if (pool != null)
+                pool.close();
         }
     }
 
@@ -262,6 +275,14 @@ public final class RepositoryBenchmark {
         String prefix = prefixes.get(value.substring(1, end));
         return prefix == null ? value : prefix + ":" + value.substring(end + 1);
     }
+    private static String listingSignature(Node node) {
+        return node.getNodeRef().substring(node.getNodeRef().lastIndexOf('/') + 1) + "|" + node.getName();
+    }
+
+    private static String listingSignature(Struct node) throws Exception {
+        return BenchmarkJson.text(node, "id") + "|" + BenchmarkJson.text(node, "name");
+    }
+
     private static String signature(Node node, Map<String, String> prefixes) {
         var aspects = new TreeSet<String>();
         node.getAspectsList().stream()

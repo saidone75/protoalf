@@ -1,5 +1,7 @@
 package org.saidone.protoalf.client;
 
+import com.google.protobuf.FieldMask;
+
 import io.grpc.*;
 import lombok.val;
 import org.saidone.protoalf.api.*;
@@ -53,7 +55,8 @@ public class FileFolderServiceClient {
     }
 
     /**
-     * Lists the files and folders directly under a parent, ordered by name.
+     * Lists files and folders directly under a parent, ordered by name. Returns name, type and properties
+     * along with node_ref; use the fields overload with * for complete snapshots.
      *
      * @param nodeRef node reference, bare workspace ID or supported repository alias
      * @param skipCount non-negative number of entries to skip
@@ -66,17 +69,33 @@ public class FileFolderServiceClient {
 
     /**
      * Lists a page with optional exact counting. Disabling the count returns totalItems=-1 and preserves the
-     * continuation flag and complete node snapshots. Pages are independent reads, so concurrent mutations can
-     * shift subsequent offsets. Requires a platform version supporting count_total; older servers ignore it.
+     * continuation flag and the default name/type/properties projection. Pages are independent reads, so
+     * concurrent mutations can shift subsequent offsets. Older servers may ignore count_total.
      *
      * @param nodeRef parent reference, bare workspace ID or supported alias
      * @param skipCount non-negative number of entries to skip
      * @param maxItems page size in 1..1000; zero selects the server default
      * @param countTotal true to request an exact permission-filtered total, false to skip counting
-     * @return the full result page and continuation flag, with -1 total when counting is disabled
+     * @return the result page and continuation flag, with -1 total when counting is disabled
      */
     public ListChildrenResponse list(String nodeRef, int skipCount, int maxItems, boolean countTotal) {
         val request = ListChildrenRequest.newBuilder().setNodeRef(nodeRef).setSkipCount(skipCount).setMaxItems(maxItems).setCountTotal(countTotal).build();
+        return support.call(stub, s -> s.list(request));
+    }
+
+    /**
+     * Lists projected nodes without changing ordering, permission filtering or pagination. Existing overloads
+     * select name, type and properties by default. Requires a platform supporting fields; older servers return full nodes.
+     *
+     * @param nodeRef parent reference or alias
+     * @param skipCount non-negative page offset
+     * @param maxItems page size in 1..1000; zero selects the default
+     * @param countTotal whether to compute the exact total
+     * @param fields Node field paths; empty selects node_ref only, a single * selects the complete node
+     * @return the page with selected fields; node_ref is always included
+     */
+    public ListChildrenResponse list(String nodeRef, int skipCount, int maxItems, boolean countTotal, FieldMask fields) {
+        val request = ListChildrenRequest.newBuilder().setNodeRef(nodeRef).setSkipCount(skipCount).setMaxItems(maxItems).setCountTotal(countTotal).setFields(fields).build();
         return support.call(stub, s -> s.list(request));
     }
 

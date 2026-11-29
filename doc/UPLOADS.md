@@ -1,0 +1,28 @@
+# Upload staging
+
+`ContentService.UploadContent` stages the received bytes before opening the repository write transaction. Small uploads retain immutable Protobuf chunks in memory; larger uploads spill the received prefix to a temporary file and continue there. The node is created only after the client finishes sending. Every Alfresco transaction retry opens a fresh stream from the same sealed source, and the response is emitted after the transaction completes. The Java client still never replays an upload automatically.
+
+Configure the **Alfresco server**, using `alfresco-global.properties` or the equivalent JVM `-D` properties:
+
+```properties
+# Per-upload payload threshold: 1 MiB. Zero disables in-memory staging.
+protoalf.upload.memory-threshold-bytes=1048576
+# Aggregate retained payload budget: 16 MiB. Memory pressure spills to disk.
+protoalf.upload.max-memory-bytes=16777216
+# Aggregate temporary spool budget: 8 GiB.
+protoalf.upload.max-temp-bytes=8589934592
+# Admitted uploads, including uploads in their final repository transaction.
+protoalf.upload.max-concurrent=8
+# Blank uses java.io.tmpdir; otherwise an explicit writable directory.
+protoalf.upload.temp-directory=
+```
+
+These defaults are in the platform module's `alfresco-global.properties` and wired through its Spring context. For the development Docker image, site overrides can be placed in `protoalf-platform/src/main/docker/alfresco-global.properties` before rebuilding ACS. Paths refer to the container filesystem; mount suitable storage when required. MCP's `application.yml` does not control repository staging. Restart ACS after changing these settings.
+
+The memory threshold is inclusive. A chunk that would exceed the threshold or the global memory budget triggers spilling rather than an error. More than 1,024 retained non-empty chunks also triggers spilling to bound fragmentation overhead. Empty chunks do not allocate storage. Chunks already on disk never move back to memory.
+
+Memory accounting covers retained payload bytes, not total JVM heap, gRPC transport buffers, headers or object overhead. Temporary accounting covers staged file bytes, not free filesystem capacity or the final Alfresco content store. Budgets are shared by uploads in one content-service instance and remain reserved through transaction retries. The existing per-upload maximum is still 2 GiB. Admission and temporary-budget exhaustion return `RESOURCE_EXHAUSTED`; filesystem failures return `INTERNAL`.
+
+Success, protocol errors, size errors, client cancellation and service shutdown release staging resources. Failed file deletion is logged and retains the corresponding temporary quota until restart. Spools left by process crashes or failed deletion need operational cleanup; quotas do not scan or account for files from earlier processes. A cancelled final transaction is checked before repository work and again before returning from its callback, but cancellation racing with commit does not guarantee rollback of a committed document.
+
+Small uploads avoid temporary-file I/O. Large uploads still write the spool and then read it into Alfresco's content store; this change does not implement content-store promotion or zero-copy uploads. Tests cover threshold crossing, shared quotas, concurrent staging, repeatable sources, transaction retry, invalid Spring configuration and cancellation. Live upload benchmarks and before/after I/O profiling remain follow-up work; no benchmark was run for this implementation.

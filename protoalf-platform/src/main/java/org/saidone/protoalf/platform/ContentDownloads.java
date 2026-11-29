@@ -6,6 +6,7 @@ import io.grpc.Status;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import org.saidone.protoalf.api.DownloadContentResponse;
 
 import java.io.IOException;
@@ -23,6 +24,9 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Bounded, readiness-driven downloads. Repository lookup has already finished before a transfer starts. */
 @Slf4j
 final class ContentDownloads implements AutoCloseable {
+
+    /** Empty or unknown metadata still needs an EOF read; never trust metadata as a transfer limit. */
+    private static final int FALLBACK_BUFFER_SIZE = 8192;
 
     private final Semaphore slots;
     private final ThreadPoolExecutor executor;
@@ -127,7 +131,10 @@ final class ContentDownloads implements AutoCloseable {
                                 return;
                             }
                         }
-                        if (buffer == null) buffer = new byte[GrpcContentService.DOWNLOAD_CHUNK_SIZE];
+                        if (buffer == null) {
+                            val size = content.info.getSize();
+                            buffer = new byte[size > 0 ? (int) Math.min(size, GrpcContentService.DOWNLOAD_CHUNK_SIZE) : FALLBACK_BUFFER_SIZE];
+                        }
                         int count = stream.read(buffer);
                         if (finished.get()) return;
                         if (count == -1) {

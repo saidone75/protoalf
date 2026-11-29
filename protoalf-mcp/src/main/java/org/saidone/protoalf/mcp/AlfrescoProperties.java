@@ -22,7 +22,8 @@ public record AlfrescoProperties(@DefaultValue("admin") String username, @Defaul
      *                           (the Alfresco module only accepts plaintext on loopback addresses)
      * @param authorityOverride  TLS host name to verify instead of {@code host}; empty to use {@code host}
      * @param deadline           per-call deadline
+     * @param contentChannels    reusable content channels, 1..64 including the shared primary channel
      */
-    public record Grpc(@DefaultValue("localhost") String host, @DefaultValue("9090") int port, @DefaultValue("") String trustCertificate, @DefaultValue("") String authorityOverride, @DefaultValue("30s") Duration deadline) {
+    public record Grpc(@DefaultValue("localhost") String host, @DefaultValue("9090") int port, @DefaultValue("") String trustCertificate, @DefaultValue("") String authorityOverride, @DefaultValue("30s") Duration deadline, @DefaultValue("1") int contentChannels) {
     }
 }

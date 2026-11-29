@@ -3,6 +3,7 @@ package org.saidone.protoalf.mcp;
 import io.grpc.ManagedChannel;
 import lombok.val;
 import org.saidone.protoalf.client.AlfrescoGrpcChannels;
+import org.saidone.protoalf.client.AlfrescoGrpcChannelPool;
 import org.saidone.protoalf.client.AuthenticationServiceClient;
 import org.saidone.protoalf.client.ContentServiceClient;
 import org.saidone.protoalf.client.DictionaryServiceClient;
@@ -23,12 +24,18 @@ import java.io.IOException;
 public class AlfrescoConfiguration {
 
     /**
-     * gRPC channel to the protoalf-platform module. Connects lazily, on the first call.
+     * Owns the configured channels; the first is shared by authentication and metadata clients.
      */
-    @Bean(destroyMethod = "shutdownNow")
-    ManagedChannel alfrescoGrpcChannel(AlfrescoProperties properties) throws IOException {
+    @Bean(destroyMethod = "close")
+    AlfrescoGrpcChannelPool alfrescoContentChannels(AlfrescoProperties properties) throws IOException {
         val grpc = properties.grpc();
-        return AlfrescoGrpcChannels.create(grpc.host(), grpc.port(), grpc.trustCertificate(), grpc.authorityOverride());
+        return AlfrescoGrpcChannels.createPool(grpc.host(), grpc.port(), grpc.trustCertificate(), grpc.authorityOverride(), grpc.contentChannels());
+    }
+
+    /** Borrows the primary channel; only its owning pool shuts it down. */
+    @Bean(destroyMethod = "")
+    ManagedChannel alfrescoGrpcChannel(AlfrescoGrpcChannelPool alfrescoContentChannels) {
+        return alfrescoContentChannels.primary();
     }
 
     /**
@@ -51,8 +58,8 @@ public class AlfrescoConfiguration {
     }
 
     @Bean
-    ContentServiceClient contentServiceClient(ManagedChannel channel, TicketProvider tickets, AlfrescoProperties properties) {
-        return new ContentServiceClient(channel, tickets, properties.grpc().deadline());
+    ContentServiceClient contentServiceClient(AlfrescoGrpcChannelPool alfrescoContentChannels, TicketProvider tickets, AlfrescoProperties properties) {
+        return new ContentServiceClient(alfrescoContentChannels, tickets, properties.grpc().deadline());
     }
 
     @Bean

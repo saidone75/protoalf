@@ -35,3 +35,5 @@ alfresco:
     trust-certificate: ""
     authority-override: ""
     deadline: 30s
+    # Fixed reusable content pool; metadata/authentication borrow its first channel. Allowed: 1..64.
+    content-channels: 1

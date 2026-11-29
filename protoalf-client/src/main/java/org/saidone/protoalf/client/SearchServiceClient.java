@@ -1,5 +1,8 @@
 package org.saidone.protoalf.client;
 
+import com.google.protobuf.FieldMask;
+import lombok.val;
+
 import io.grpc.*;
 import org.saidone.protoalf.api.*;
 import org.saidone.protoalf.api.SearchServiceGrpc.SearchServiceBlockingStub;
@@ -49,7 +52,8 @@ public class SearchServiceClient {
     }
 
     /**
-     * Runs an AFTS or CMIS query with pagination and optional ordered AFTS sorting.
+     * Runs an AFTS or CMIS query returning name, type, properties and node_ref.
+     * Use the fields overload with * for complete snapshots.
      *
      * @param query repository query text
      * @param language afts or cmis; an empty value selects afts
@@ -62,7 +66,8 @@ public class SearchServiceClient {
     }
 
     /**
-     * Runs an AFTS or CMIS query with pagination and optional ordered AFTS sorting.
+     * Runs an AFTS or CMIS query returning name, type, properties and node_ref.
+     * Use the fields overload with * for complete snapshots.
      *
      * @param query repository query text
      * @param language afts or cmis; an empty value selects afts
@@ -73,5 +78,22 @@ public class SearchServiceClient {
      */
     public SearchResponse query(String query, String language, int skipCount, int maxItems, List<SortField> sort) {
         return support.call(stub, s -> s.query(SearchRequest.newBuilder().setQuery(query).setLanguage(language).setSkipCount(skipCount).setMaxItems(maxItems).addAllSort(sort).build()));
+    }
+
+    /**
+     * Queries projected nodes; existing overloads select name, type and properties by default. Selection does not change
+     * permission filtering, sorting or totals. Older servers ignore the selection and return full nodes.
+     *
+     * @param query repository query text
+     * @param language afts or cmis; empty selects afts
+     * @param skipCount non-negative page offset
+     * @param maxItems page size in 1..1000; zero selects the default
+     * @param sort ordered AFTS sort fields; CMIS uses ORDER BY
+     * @param fields Node field paths; empty selects node_ref only, a single * selects the complete node
+     * @return the page with selected fields; node_ref is always included
+     */
+    public SearchResponse query(String query, String language, int skipCount, int maxItems, List<SortField> sort, FieldMask fields) {
+        val request = SearchRequest.newBuilder().setQuery(query).setLanguage(language).setSkipCount(skipCount).setMaxItems(maxItems).addAllSort(sort).setFields(fields).build();
+        return support.call(stub, s -> s.query(request));
     }
 }

@@ -1,8 +1,11 @@
 package org.saidone.protoalf.platform;
 
+import com.google.protobuf.FieldMask;
+
 import com.google.protobuf.ByteString;
 import io.grpc.*;
 import io.grpc.stub.StreamObserver;
+import io.grpc.stub.ServerCallStreamObserver;
 import lombok.val;
 import org.alfresco.model.ContentModel;
 import org.alfresco.query.PagingRequest;
@@ -24,6 +27,8 @@ import org.alfresco.service.cmr.model.FileFolderService;
 import org.alfresco.service.cmr.model.FileInfo;
 import org.alfresco.service.cmr.repository.ChildAssociationRef;
 import org.alfresco.service.cmr.repository.ContentData;
+import org.alfresco.service.cmr.repository.ContentService;
+import org.alfresco.service.cmr.repository.ContentWriter;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.NodeService;
 import org.alfresco.service.cmr.search.ResultSet;
@@ -42,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 import org.saidone.protoalf.api.*;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -209,6 +215,77 @@ class GrpcRepositoryServiceTest {
         val result = new Result<SearchResponse>();
         Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcSearchService(services).query(request, result));
         return result;
+    }
+
+    @Test
+    void projectedSearchKeepsPagingAndDeletedNodeFilteringWithoutMappingFullNodes() {
+        val services = repository(mock(NodeLocatorService.class));
+        val searchService = mock(SearchService.class);
+        val results = mock(ResultSet.class);
+        val live = new NodeRef("workspace://SpacesStore/live");
+        val deleted = new NodeRef("workspace://SpacesStore/deleted");
+        when(services.getSearchService()).thenReturn(searchService);
+        when(searchService.query(any(SearchParameters.class))).thenReturn(results);
+        when(results.getNodeRefs()).thenReturn(List.of(live, deleted));
+        when(results.hasMore()).thenReturn(true);
+        when(results.getNumberFound()).thenReturn(42L);
+        when(services.getNodeService().exists(deleted)).thenReturn(false);
+        when(services.getNodeService().getProperties(live)).thenReturn(Map.of(ContentModel.PROP_NAME, "live.txt", ContentModel.PROP_TITLE, "Title"));
+        when(services.getNodeService().getAspects(live)).thenReturn(Set.of(ContentModel.ASPECT_TITLED));
+        val result = search(services, SearchRequest.newBuilder().setQuery("x").setFields(FieldMask.getDefaultInstance()).build());
+        assertNull(result.error);
+        assertEquals(List.of(Node.newBuilder().setNodeRef(live.toString()).build()), result.value.getEntriesList());
+        assertEquals(42, result.value.getTotalItems());
+        assertTrue(result.value.getHasMoreItems());
+        verify(services.getNodeService(), never()).getProperties(any());
+        verify(services.getNodeService(), never()).getType(any());
+        verify(services.getNodeService(), never()).getAspects(any());
+        verify(results).close();
+        val full = getNode(services, live.toString());
+        assertNull(full.error);
+        assertEquals("live.txt", full.value.getName());
+        assertEquals(ContentModel.TYPE_FOLDER.toString(), full.value.getType());
+        assertEquals(2, full.value.getPropertiesCount());
+        assertEquals(List.of(ContentModel.ASPECT_TITLED.toString()), full.value.getAspectsList());
+    }
+
+    @Test
+    void invalidProjectionIsRejectedBeforeSearchOrListing() {
+        val services = repository(mock(NodeLocatorService.class));
+        val fields = FieldMask.newBuilder().addPaths("properties.cm:name").build();
+        val search = search(services, SearchRequest.newBuilder().setQuery("x").setFields(fields).build());
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(search.error).getCode());
+        val listing = new Result<ListChildrenResponse>();
+        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).setFields(fields).build(), listing));
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(listing.error).getCode());
+        verify(services, never()).getSearchService();
+        verify(services, never()).getFileFolderService();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void projectedListingKeepsSecuredListingAndCountSelectionIndependent() {
+        val services = repository(mock(NodeLocatorService.class));
+        val files = mock(FileFolderService.class);
+        val page = mock(PagingResults.class);
+        val file = mock(FileInfo.class);
+        when(services.getFileFolderService()).thenReturn(files);
+        when(files.list(any(NodeRef.class), eq(true), eq(true), isNull(), isNull(), anyList(), any(PagingRequest.class))).thenReturn(page);
+        when(page.getPage()).thenReturn(List.of(file));
+        when(page.hasMoreItems()).thenReturn(true);
+        when(file.getNodeRef()).thenReturn(COMPANY_HOME);
+        when(file.getType()).thenReturn(ContentModel.TYPE_FOLDER);
+        when(file.getProperties()).thenReturn(Map.of(ContentModel.PROP_NAME, "folder"));
+        val result = new Result<ListChildrenResponse>();
+        val fields = FieldMask.newBuilder().addPaths("name").addPaths("type").build();
+        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).setCountTotal(false).setFields(fields).build(), result));
+        assertNull(result.error);
+        assertEquals(Node.newBuilder().setNodeRef(COMPANY_HOME.toString()).setName("folder").setType(ContentModel.TYPE_FOLDER.toString()).build(), result.value.getEntries(0));
+        assertTrue(result.value.getHasMoreItems());
+        assertEquals(-1, result.value.getTotalItems());
+        verify(page, never()).getTotalResultCount();
+        verify(services.getNodeService(), never()).getAspects(any());
+        verify(services.getNodeService(), never()).getPrimaryParent(any());
     }
 
     @Test
@@ -405,7 +482,7 @@ class GrpcRepositoryServiceTest {
             return work.execute();
         });
         val result = new Result<ListChildrenResponse>();
-        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).build(), result));
+        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).setFields(FieldMask.newBuilder().addPaths("*")).build(), result));
         assertNull(result.error);
         assertTrue(result.complete);
         assertEquals(COMPANY_HOME.toString(), result.value.getEntries(0).getParentRef());
@@ -537,6 +614,108 @@ class GrpcRepositoryServiceTest {
     @Test
     void uploadMaxSizeIsTwoGiB() {
         assertEquals(2L * 1024 * 1024 * 1024, GrpcContentService.MAX_UPLOAD_BYTES);
+    }
+
+    @Test
+    void hybridUploadsReopenFullPayloadForEveryTransactionAttempt() throws Exception {
+        for (val threshold : new long[] {0, 1024}) {
+            val directory = Files.createTempDirectory("protoalf-staging-test-");
+            val services = repository(mock(NodeLocatorService.class));
+            val files = mock(FileFolderService.class);
+            val contents = mock(ContentService.class);
+            val contentWriter = mock(ContentWriter.class);
+            val created = mock(FileInfo.class);
+            val ref = new NodeRef("workspace://SpacesStore/uploaded");
+            when(services.getDictionaryService()).thenReturn(mock(DictionaryService.class));
+            when(services.getFileFolderService()).thenReturn(files);
+            when(services.getContentService()).thenReturn(contents);
+            when(created.getNodeRef()).thenReturn(ref);
+            when(files.create(any(), eq("notes.txt"), eq(ContentModel.TYPE_CONTENT))).thenReturn(created);
+            when(contents.getWriter(ref, ContentModel.PROP_CONTENT, true)).thenReturn(contentWriter);
+            val seen = new ArrayList<String>();
+            doAnswer(invocation -> {
+                val input = (InputStream) invocation.getArgument(0);
+                seen.add(ByteString.readFrom(input).toStringUtf8());
+                return null;
+            }).when(contentWriter).putContent(any(InputStream.class));
+            when(transactions(services).doInTransaction(any(RetryingTransactionHelper.RetryingTransactionCallback.class), eq(false))).thenAnswer(invocation -> {
+                val work = (RetryingTransactionHelper.RetryingTransactionCallback<?>) invocation.getArgument(0);
+                work.execute();
+                return work.execute();
+            });
+            val staging = new UploadStaging(threshold, 1024, 1024, 1, directory.toString());
+            try (val service = new GrpcContentService(services, null, 1, staging)) {
+                val result = new Result<Node>();
+                Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
+                    val upload = service.uploadContent(result);
+                    upload.onNext(HEADER.toBuilder().setHeader(HEADER.getHeader().toBuilder().setMimetype("text/plain")).build());
+                    upload.onNext(data("first"));
+                    upload.onNext(data("second"));
+                    verify(files, never()).create(any(), any(), any());
+                    upload.onCompleted();
+                });
+                assertNull(result.error);
+                assertTrue(result.complete);
+                assertEquals(List.of("firstsecond", "firstsecond"), seen);
+                try (val paths = Files.list(directory)) {
+                    assertEquals(0, paths.count());
+                }
+                try (val next = staging.create()) {
+                    next.write(ByteString.copyFromUtf8("released"));
+                }
+            } finally {
+                Files.delete(directory);
+            }
+        }
+    }
+
+    @Test
+    void uploadCancellationReleasesItsSlotWithoutCreatingANode() {
+        val services = repository(mock(NodeLocatorService.class));
+        val staging = new UploadStaging(4, 4, 16, 1, "");
+        try (val service = new GrpcContentService(services, null, 1, staging)) {
+            val result = new Result<Node>();
+            Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
+                val upload = service.uploadContent(result);
+                upload.onNext(HEADER);
+                upload.onNext(data("12345"));
+                val rejected = new Result<Node>();
+                service.uploadContent(rejected).onNext(HEADER);
+                assertEquals(Status.Code.RESOURCE_EXHAUSTED, Status.fromThrowable(rejected.error).getCode());
+                upload.onError(Status.CANCELLED.asRuntimeException());
+                upload.onCompleted();
+                val next = service.uploadContent(new Result<>());
+                next.onNext(HEADER);
+                next.onError(Status.CANCELLED.asRuntimeException());
+            });
+            verify(services, never()).getFileFolderService();
+            assertNull(result.value);
+            assertNull(result.error);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void transportCancellationCleansUpBeforeClientHalfClose() {
+        val services = repository(mock(NodeLocatorService.class));
+        val staging = new UploadStaging(4, 4, 16, 1, "");
+        val response = (ServerCallStreamObserver<Node>) mock(ServerCallStreamObserver.class);
+        try (val service = new GrpcContentService(services, null, 1, staging)) {
+            Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
+                val upload = service.uploadContent(response);
+                val cancel = ArgumentCaptor.forClass(Runnable.class);
+                verify(response).setOnCancelHandler(cancel.capture());
+                upload.onNext(HEADER);
+                upload.onNext(data("12345"));
+                cancel.getValue().run();
+                upload.onCompleted();
+                try (val next = staging.create()) {
+                    assertNotNull(next);
+                }
+            });
+            verify(response, never()).onNext(any());
+            verify(services, never()).getFileFolderService();
+        }
     }
 
     @Test

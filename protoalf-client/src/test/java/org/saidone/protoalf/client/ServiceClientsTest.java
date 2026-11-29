@@ -1,5 +1,7 @@
 package org.saidone.protoalf.client;
 
+import com.google.protobuf.FieldMask;
+
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
@@ -141,6 +143,7 @@ class ServiceClientsTest {
         val search = new SearchServiceGrpc.SearchServiceImplBase() {
 
             @Override public void query(SearchRequest request, StreamObserver<SearchResponse> observer) {
+                nodeRequests.add(request);
                 observer.onNext(SearchResponse.newBuilder().setTotalItems(17).build());
                 observer.onCompleted();
             }
@@ -378,6 +381,27 @@ class ServiceClientsTest {
         assertThat(files.copy("doc", "folder", "copy.txt").getParentRef()).isEqualTo("folder");
         val dictionary = new DictionaryServiceClient(channel, TicketProvider.of("TICKET_OK"), Duration.ofSeconds(5));
         assertThat(dictionary.getModel("cm:contentmodel", true).getName()).isEqualTo("cm:contentmodel");
+    }
+
+    @Test
+    void projectedCallsPreserveMaskPresenceAndUnspecifiedDefaultsOverTheWire() {
+        val files = new FileFolderServiceClient(channel, TicketProvider.of("TICKET_OK"), Duration.ofSeconds(5));
+        val search = new SearchServiceClient(channel, TicketProvider.of("TICKET_OK"), Duration.ofSeconds(5));
+        val fields = FieldMask.newBuilder().addPaths("name").addPaths("type").build();
+        files.list("parent", 0, 10);
+        files.list("parent", 0, 10, false, fields);
+        files.list("parent", 0, 10, true, FieldMask.getDefaultInstance());
+        search.query("x", "afts", 0, 10);
+        search.query("x", "afts", 0, 10, List.of(), fields);
+        search.query("x", "afts", 0, 10, List.of(), FieldMask.newBuilder().addPaths("*").build());
+        assertThat(((ListChildrenRequest) nodeRequests.get(0)).hasFields()).isFalse();
+        assertThat(((ListChildrenRequest) nodeRequests.get(1)).getFields()).isEqualTo(fields);
+        assertThat(((ListChildrenRequest) nodeRequests.get(1)).getCountTotal()).isFalse();
+        assertThat(((ListChildrenRequest) nodeRequests.get(2)).hasFields()).isTrue();
+        assertThat(((ListChildrenRequest) nodeRequests.get(2)).getFields().getPathsCount()).isZero();
+        assertThat(((SearchRequest) nodeRequests.get(3)).hasFields()).isFalse();
+        assertThat(((SearchRequest) nodeRequests.get(4)).getFields()).isEqualTo(fields);
+        assertThat(((SearchRequest) nodeRequests.get(5)).getFields().getPathsList()).containsExactly("*");
     }
 
     @Test

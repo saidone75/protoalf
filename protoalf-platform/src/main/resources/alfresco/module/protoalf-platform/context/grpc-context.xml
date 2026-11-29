@@ -17,6 +17,12 @@
         <constructor-arg value="${protoalf.max-message-size}"/>
         <constructor-arg value="${protoalf.tls.certificate}"/>
         <constructor-arg value="${protoalf.tls.private-key}"/>
+        <constructor-arg value="${protoalf.allow-insecure-remote}"/>
+        <property name="uploadMemoryThreshold" value="${protoalf.upload.memory-threshold-bytes}"/>
+        <property name="uploadMemoryLimit" value="${protoalf.upload.max-memory-bytes}"/>
+        <property name="uploadTemporaryLimit" value="${protoalf.upload.max-temp-bytes}"/>
+        <property name="uploadConcurrency" value="${protoalf.upload.max-concurrent}"/>
+        <property name="uploadTempDirectory" value="${protoalf.upload.temp-directory}"/>
     </bean>
 
 </beans>

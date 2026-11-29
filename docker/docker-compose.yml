@@ -26,6 +26,7 @@ services:
         -Dshare.port=8180
         -Dprotoalf.host=0.0.0.0
         -Dprotoalf.port=9090
+        -Dprotoalf.log.level=${PROTOALF_LOG_LEVEL:-info}
         -Dprotoalf.tls.certificate=/grpc-certs/server.crt
         -Dprotoalf.tls.private-key=/grpc-certs/server.key
         "
@@ -144,6 +145,7 @@ services:
       ALFRESCO_GRPC_HOST: acs
       ALFRESCO_GRPC_PORT: 9090
       ALFRESCO_GRPC_TRUST_CERTIFICATE: /grpc-certs/ca.crt
+      ALFRESCO_GRPC_CONTENT_CHANNELS: ${MCP_GRPC_CONTENT_CHANNELS:-1}
     ports:
       - "8090:8090"
     volumes:

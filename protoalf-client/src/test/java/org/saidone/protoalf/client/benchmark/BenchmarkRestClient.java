@@ -50,7 +50,7 @@ final class BenchmarkRestClient implements AutoCloseable {
     }
     Struct list(String folder, int size) throws Exception {
         return BenchmarkJson.child(json(request(API + "/nodes/" + path(folder)
-                + "/children?skipCount=0&maxItems=" + size + "&orderBy=name%20ASC&include=properties,aspectNames")), "list");
+                + "/children?skipCount=0&maxItems=" + size + "&orderBy=name%20ASC&include=properties&fields=id,name,properties")), "list");
     }
     void download(String id, OutputStream sink) throws Exception {
         transfer(request(API + "/nodes/" + path(id) + "/content").build(), sink);

@@ -25,6 +25,8 @@
 (deftest reject-incomparable-baselines
   (doseq [old [(assoc (baseline) :status "failed")
                (assoc-in (baseline) [:configuration :user] "admin")
+               (assoc-in (baseline) [:configuration :transport] "REST HTTP / gRPC TLS")
+               (assoc-in (baseline) [:configuration :listingFields] ["name" "properties"])
                (assoc-in (baseline) [:rows 0 :sha256] "changed")
                (update (baseline) :rows pop)]]
     (is (thrown? clojure.lang.ExceptionInfo (benchmark/compare-baseline (baseline) old 15)))))
@@ -96,7 +98,8 @@
 (deftest reject-unsafe-options
   (is (= [1 4] (:workers (benchmark/options []))))
   (doseq [args [["--concurrency=1,1"] ["--concurrency=8"] ["--threshold=0"]
-                ["--requests=0"] ["--unknown=x"] ["--output=protoalf-client/target/results"]]]
+                ["--requests=0"] ["--grpc-channels=0"] ["--grpc-channels=65"] ["--grpc-channels=8"]
+                ["--unknown=x"] ["--output=protoalf-client/target/results"]]]
     (is (thrown? Exception (benchmark/options args)))))
 
 (deftest real-process-output-timeouts-and-cancellation

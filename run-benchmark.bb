@@ -19,10 +19,11 @@
 (def sizes [["10KiB" 10240] ["1MiB" 1048576] ["100MiB" 104857600]])
 (def defaults {:concurrency "1,4" :requests 100 :large-requests 8 :warmup 20 :large-warmup 4
                :repetitions 3 :startup-timeout 900 :timeout-seconds 300 :threshold 15.0
-               :scenarios "download,list" :listing-items 1000 :page-size 100})
+               :scenarios "download,list" :listing-items 1000 :page-size 100 :grpc-channels 1})
 (def help-text
   "Usage: ./run-benchmark.bb [--output=DIR] [--baseline=DIR] [--threshold=15]
   --concurrency=1,4      Concurrent downloads
+  --grpc-channels=1     Reusable production content channels, 1..64
   --requests=100         Requests/cell for 10KiB and 1MiB
   --large-requests=8     Requests/cell for 100MiB
   --warmup=20            Warmup requests/cell for small/medium files
@@ -63,6 +64,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
               (some #(not (<= 1 % 256)) workers))
       (fail "Concurrency must contain unique values in 1..256"))
     (when-not (< 0 (:threshold parsed) 100) (fail "Threshold must be between 0 and 100"))
+    (when-not (<= 1 (:grpc-channels parsed) 64) (fail "gRPC channels must be in 1..64"))
     (when (or (not= (count scenarios) (count (set scenarios))) (some #(not (#{"download" "list" "list-no-count"} %)) scenarios))
       (fail "Scenarios must be download, list and/or list-no-count"))
     (when-not (<= 1 (:page-size parsed) 1000) (fail "Page size must be in 1..1000"))
@@ -72,6 +74,8 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
       (when-not (pos? (key parsed)) (fail (str (name key) " must be positive"))))
     (when (< (apply min (map parsed [:requests :large-requests :warmup :large-warmup])) (apply max workers))
       (fail "Request and warmup counts must cover every worker"))
+    (when (< (apply min (map parsed [:requests :large-requests :warmup :large-warmup])) (:grpc-channels parsed))
+      (fail "Requests and warmup must cover every gRPC channel"))
     (when (and (str/starts-with? output (str repo "/"))
                (some #{"target"} (str/split (subs output (inc (count repo))) #"/")))
       (fail "Output must survive Maven clean; use benchmark-results/"))
@@ -291,11 +295,13 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
                                                               (if (:regression %) "YES" "no")) (:comparison summary)) #{2 3 4} style)]))]
           (str/join "\n" (concat ["# REST/gRPC repository benchmark" "" (str "Status: **" (:status summary) "**") ""
                                    (str "Client revision: `" (:gitRevision summary) "`; dirty: `" (:dirty summary) "`.") ""
-                                   "Localhost, warm caches; REST HTTP, gRPC TLS. Median of repetitions." ""]
+                                   (str "Content pool channels: " (get-in summary [:configuration :grpcChannels] 1) ". Metadata uses the primary channel.") ""
+                                   (str "Platform log level: " (get summary :serverLogLevel "not recorded") ".") ""
+                                   (str "Localhost, warm caches; " (get-in summary [:configuration :transport]) ". Median of repetitions.") ""]
                                   (when (seq table) ["## Downloads: 10 KiB / 1 MiB / 100 MiB" ""
                                                      (formatted-table ["File" "Concurrent" "REST MiB/s" "gRPC MiB/s" "gRPC / REST" "REST p95 ms" "gRPC p95 ms"]
                                                                       table #{1 2 3 4 5 6} style)])
-                                  (when (seq listing) ["" "## Listing: full node responses" ""
+                                  (when (seq listing) ["" "## Listing: name and properties (plus node reference)" ""
                                                        "No count is a separate gRPC-only profile; it does not return an exact total." ""
                                                        (formatted-table ["Count" "Concurrent" "REST nodes/s" "gRPC nodes/s" "gRPC / REST" "REST p95 ms" "gRPC p95 ms"]
                                                                         listing #{1 2 3 4 5 6} style)])
@@ -350,8 +356,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
     (println "Starting Docker environment...")
     (command! context (into compose ["up" "-d" "--force-recreate"]) (fs/path output "startup.log") {:timeout (:startup-timeout args)})
     (wait-ready! repository (:startup-timeout args))
-    (let [ca (str (fs/path output "ca.crt"))]
-      (command! context (into compose ["exec" "-T" "acs" "cat" "/grpc-certs/ca.crt"]) ca)
+    (do
       (println "Preparing/reusing deterministic benchmark fixtures...")
       (let [listing (when (some #{"list" "list-no-count"} (:workloads args)) (listing-fixture! repository args))
             corpus (cond-> []
@@ -359,7 +364,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
                      (some #{"list"} (:workloads args)) (conj listing)
                      (some #{"list-no-count"} (:workloads args)) (conj (assoc listing :label "listing-no-count" :scenario "list-no-count" :protocols ["grpc"])))
             env {"BENCH_USERNAME" user "BENCH_PASSWORD" password "BENCH_REST_URL" (:url repository)
-                 "BENCH_GRPC_HOST" "localhost" "BENCH_GRPC_PORT" "9090" "BENCH_GRPC_CA" ca "BENCH_GRPC_AUTHORITY" "localhost"}]
+                 "BENCH_GRPC_HOST" "localhost" "BENCH_GRPC_PORT" "9090" "BENCH_GRPC_CA" "" "BENCH_GRPC_AUTHORITY" ""}]
         (write-json! (fs/path output "fixtures.json") corpus)
         (write-json! (fs/path output "discovery.json") (request! repository :get "/api/discovery"))
         (let [ids (str/split-lines (capture! context (into compose ["ps" "-q"])))]
@@ -376,6 +381,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
                                    (str "--protocols=" (str/join "," (get fixture :protocols ["rest" "grpc"])))
                                    (str "--folder=" (get fixture :folder "-root-")) (str "--page-size=" (:page-size args))
                                    (str "--concurrency=" (:concurrency args))
+                                   (str "--grpc-channels=" (:grpc-channels args))
                                    (str "--requests=" (if large? (:large-requests args) (:requests args)))
                                    (str "--warmup=" (if large? (:large-warmup args) (:warmup args)))
                                    (str "--repetitions=" (:repetitions args)) (str "--timeout-seconds=" (:timeout-seconds args))
@@ -407,14 +413,17 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
     (write-report! (:output args) @summary)))
 
 (defn run! [args]
-  (let [context {:compose ["docker" "compose" "-f" (str (fs/path repo "docker/docker-compose.yml"))]
+  (let [context {:compose ["docker" "compose" "-f" (str (fs/path repo "docker/docker-compose.yml"))
+                           "-f" (str (fs/path repo "docker/docker-compose.benchmark.yml"))]
                  :processes (atom #{}) :cancelled? (atom false)}
         baseline (when (:baseline args) (read-json (fs/path (:baseline args) "summary.json")))
         configuration {:requests (:requests args) :largeRequests (:large-requests args) :warmup (:warmup args) :largeWarmup (:large-warmup args)
-                       :scenarios (:workloads args) :listingItems (:listing-items args) :pageSize (:page-size args)
+                       :scenarios (:workloads args) :listingItems (:listing-items args) :pageSize (:page-size args) :grpcChannels (:grpc-channels args)
+                       :listingFields ["name" "properties"]
                        :repetitions (:repetitions args) :concurrency (:workers args) :timeoutSeconds (:timeout-seconds args)
-                       :transport "REST HTTP / gRPC TLS" :cache "warm" :corpusVersion 2 :user (or (System/getenv "BENCH_USERNAME") "mcp")}
-        summary (atom {:status "running" :rows [] :configuration configuration :started (str (Instant/now)) :threshold (:threshold args)})
+                       :transport "REST HTTP / gRPC plaintext" :cache "warm" :corpusVersion 2 :user (or (System/getenv "BENCH_USERNAME") "mcp")}
+        summary (atom {:status "running" :rows [] :configuration configuration :started (str (Instant/now)) :threshold (:threshold args)
+                       :serverLogLevel (or (System/getenv "PROTOALF_LOG_LEVEL") "info")})
         closing? (atom false)
         hook (Thread. #(finish! context args summary closing? true))]
     (doseq [tool ["docker" "java" "mvn"]] (when-not (fs/which tool) (fail (str "Required command not found: " tool))))

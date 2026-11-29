@@ -62,12 +62,16 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
      * sizes must be 1..1000. Exact permission-filtered counting is the default for existing callers. Explicitly
      * disabling count_total skips the count request and returns -1 while preserving entries and continuation.
      * Each page is a separate repository read; concurrent creates, deletes or renames may shift later offsets.
+     * An absent fields mask selects name, type and properties; a single * requests complete nodes.
+     * An explicit empty mask returns references only.
+     * Selected fields do not change permission filtering, ordering, counting or continuation.
      *
-     * @param request parent reference, non-negative skip count, page size and optional exact-count selection
+     * @param request parent reference, pagination, optional exact counting and Node field selection
      * @param observer receives one page with entries, continuation flag and total count, or a gRPC error
      */
     @Override public void list(ListChildrenRequest request, StreamObserver<ListChildrenResponse> observer) {
         support.execute(observer, () -> {
+            val fields = NodeFields.from(request.hasFields() ? request.getFields() : null);
             val size = GrpcServiceSupport.pageSize(request.getSkipCount(), request.getMaxItems());
             val countTotal = !request.hasCountTotal() || request.getCountTotal();
             val paging = new PagingRequest(request.getSkipCount(), size);
@@ -75,7 +79,7 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
             val page = services.getFileFolderService().list(support.ref(request.getNodeRef()), true, true, null, null, List.of(new Pair<>(ContentModel.PROP_NAME, true)), paging);
             val total = countTotal ? page.getTotalResultCount() : null;
             val response = ListChildrenResponse.newBuilder().setHasMoreItems(page.hasMoreItems()).setTotalItems(total == null || total.getFirst() == null ? -1 : total.getFirst());
-            val listing = mapper.listing();
+            val listing = mapper.listing(fields);
             for (val file : page.getPage()) response.addEntries(listing.map(file));
             return response.build();
         });

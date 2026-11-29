@@ -1,6 +1,7 @@
 package org.saidone.protoalf.platform;
 
 import lombok.val;
+import lombok.RequiredArgsConstructor;
 import org.alfresco.model.ContentModel;
 import org.alfresco.repo.security.authentication.AuthenticationUtil;
 import org.alfresco.service.ServiceRegistry;
@@ -74,25 +75,47 @@ final class NodeMapper {
      * @return a listing-local mapper using metadata already fetched by the secured file/folder service
      */
     Listing listing() {
-        return new Listing();
+        return listing(NodeFields.FULL);
+    }
+
+    /** Creates a request-local projected mapper without sharing permission decisions across requests. */
+    Listing listing(NodeFields fields) {
+        return new Listing(fields);
     }
 
     /** Reuses file information and caches grants and denials for actual primary parents within one page. */
+    @RequiredArgsConstructor
     final class Listing {
 
         private final Map<NodeRef, Boolean> readableParents = new HashMap<>();
+        private final NodeFields fields;
 
         /**
-         * Maps the same full snapshot as {@link NodeMapper#map(NodeRef)} without rereading type/properties.
-         * The listing folder is not assumed to be the node's primary parent.
+         * Maps selected fields without rereading type/properties. Full selection matches
+         * {@link NodeMapper#map(NodeRef)}. The listing folder is not assumed to be the node's primary parent.
          *
          * @param file information returned by the secured Alfresco file/folder service in this transaction
-         * @return a full node snapshot with a permission-filtered primary parent
+         * @return a projected snapshot; a requested primary parent is permission filtered
          */
         Node map(FileInfo file) {
             val ref = file.getNodeRef();
-            return snapshot(ref, file.getType(), file.getProperties(), parent(ref, readableParents));
+            val properties = fields.properties() || fields.name() ? file.getProperties() : Map.<QName, Serializable>of();
+            return snapshotBuilder(ref, fields.type() ? file.getType() : null, properties,
+                    fields.parent() ? parent(ref, readableParents) : null, fields).build();
         }
+    }
+
+    /** Maps only selected fields; name-only queries avoid reading and converting every property. */
+    Node map(NodeRef ref, NodeFields fields) {
+        val properties = fields.properties() ? nodes.getProperties(ref) : Map.<QName, Serializable>of();
+        val result = snapshotBuilder(ref, fields.type() ? nodes.getType(ref) : null, properties,
+                fields.parent() ? parent(ref) : null, fields);
+        if (fields.name() && !fields.properties()) {
+            val name = nodes.getProperty(ref, ContentModel.PROP_NAME);
+            if (name != null)
+                result.setName(name.toString());
+        }
+        return result.build();
     }
 
     /**
@@ -111,15 +134,24 @@ final class NodeMapper {
 
     /** Builds the complete transport snapshot from metadata already read in the caller's transaction. */
     private Node snapshot(NodeRef ref, QName type, Map<QName, Serializable> properties, NodeRef parent) {
-        val result = Node.newBuilder().setNodeRef(ref.toString()).setType(type.toString());
+        return snapshotBuilder(ref, type, properties, parent, NodeFields.FULL).build();
+    }
+
+    /** Omits both repository lookups and conversion for fields outside the validated projection. */
+    private Node.Builder snapshotBuilder(NodeRef ref, QName type, Map<QName, Serializable> properties, NodeRef parent, NodeFields fields) {
+        val result = Node.newBuilder().setNodeRef(ref.toString());
+        if (fields.type())
+            result.setType(type.toString());
         if (parent != null)
             result.setParentRef(parent.toString());
         val name = properties.get(ContentModel.PROP_NAME);
-        if (name != null)
+        if (fields.name() && name != null)
             result.setName(name.toString());
-        nodes.getAspects(ref).stream().map(QName::toString).sorted().forEach(result::addAspects);
-        properties.forEach((key, value) -> result.putProperties(key.toString(), property(value)));
-        return result.build();
+        if (fields.aspects())
+            nodes.getAspects(ref).stream().map(QName::toString).sorted().forEach(result::addAspects);
+        if (fields.properties())
+            properties.forEach((key, value) -> result.putProperties(key.toString(), property(value)));
+        return result;
     }
 
     /**

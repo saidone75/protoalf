@@ -10,5 +10,10 @@
  * ticket becomes available. Downloads retry only before any payload bytes are written; uploads never replay
  * their input. Callers retain ownership of supplied input/output streams.
  *
+ * <p>{@link AlfrescoGrpcChannels#createPool} creates a bounded reusable content channel pool. Pass the pool to
+ * {@link ContentServiceClient}, its borrowed primary channel to metadata/authentication clients, and share one
+ * ticket provider. Only the pool owns and closes its channels; clients never create channels per request.
+ * Configured stub call options are preserved for unary calls, downloads and uploads.
+ *
  */
 package org.saidone.protoalf.client;

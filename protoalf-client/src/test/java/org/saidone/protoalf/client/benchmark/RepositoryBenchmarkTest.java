@@ -18,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Map;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -31,6 +33,9 @@ class RepositoryBenchmarkTest {
     private final java.util.concurrent.ExecutorService httpExecutor = Executors.newCachedThreadPool();
     private final AtomicInteger logins = new AtomicInteger();
     private final AtomicInteger nodeReads = new AtomicInteger();
+    private final List<ListChildrenRequest> listingRequests = new CopyOnWriteArrayList<>();
+    private final List<String> listingQueries = new CopyOnWriteArrayList<>();
+    private final java.util.Set<java.net.SocketAddress> grpcConnections = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile boolean mismatch;
     private volatile boolean failMeasured;
     private volatile boolean stallContent;
@@ -45,6 +50,13 @@ class RepositoryBenchmarkTest {
                 .setType("{" + CM + "}content").addAspects("{" + CM + "}titled")
                 .addAspects("{http://www.alfresco.org/model/system/1.0}referenceable").build();
         grpc = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .intercept(new io.grpc.ServerInterceptor() {
+                    @Override public <Q, S> io.grpc.ServerCall.Listener<Q> interceptCall(io.grpc.ServerCall<Q, S> call,
+                            io.grpc.Metadata headers, io.grpc.ServerCallHandler<Q, S> next) {
+                        grpcConnections.add(call.getAttributes().get(io.grpc.Grpc.TRANSPORT_ATTR_REMOTE_ADDR));
+                        return next.startCall(call, headers);
+                    }
+                })
                 .addService(new AuthenticationServiceGrpc.AuthenticationServiceImplBase() {
                     @Override public void authenticate(LoginRequest request, StreamObserver<LoginResponse> observer) {
                         observer.onNext(LoginResponse.newBuilder().setTicket("grpc-private-ticket").build()); observer.onCompleted();
@@ -60,7 +72,9 @@ class RepositoryBenchmarkTest {
                     }
                 }).addService(new FileFolderServiceGrpc.FileFolderServiceImplBase() {
                     @Override public void list(ListChildrenRequest request, StreamObserver<ListChildrenResponse> observer) {
-                        observer.onNext(ListChildrenResponse.newBuilder().addEntries(node).setTotalItems(!ignoreCountSelection && request.hasCountTotal() && !request.getCountTotal() ? -1 : 1).build()); observer.onCompleted();
+                        listingRequests.add(request);
+                        val projected = node.toBuilder().clearType().clearAspects().clearParentRef().build();
+                        observer.onNext(ListChildrenResponse.newBuilder().addEntries(projected).setTotalItems(!ignoreCountSelection && request.hasCountTotal() && !request.getCountTotal() ? -1 : 1).build()); observer.onCompleted();
                     }
                 }).addService(new ContentServiceGrpc.ContentServiceImplBase() {
                     @Override public void downloadContent(DownloadContentRequest request, StreamObserver<DownloadContentResponse> observer) {
@@ -89,6 +103,7 @@ class RepositoryBenchmarkTest {
                     + Base64.getEncoder().encodeToString("rest-private-ticket".getBytes(StandardCharsets.UTF_8)))) {
                 status = 401; body = new byte[0];
             } else if (exchange.getRequestURI().getPath().endsWith("/children")) {
+                listingQueries.add(exchange.getRequestURI().getRawQuery());
                 body = ("{\"list\":{\"entries\":[{\"entry\":" + entry + "}],\"pagination\":{\"hasMoreItems\":false,\"totalItems\":1}}}").getBytes(StandardCharsets.UTF_8);
             } else if (exchange.getRequestURI().getPath().endsWith("/content")) body = DATA;
             else {
@@ -139,6 +154,12 @@ class RepositoryBenchmarkTest {
             assertThat(BenchmarkJson.field(run.getStructValue(), "errors").getStructValue().getFieldsMap()).isEmpty();
         }
         assertThat(logins.get()).isEqualTo(1);
+        assertThat(listingRequests).isNotEmpty().allSatisfy(request ->
+                assertThat(request.getFields().getPathsList()).containsExactly("name", "properties"));
+        assertThat(listingQueries).isNotEmpty().allSatisfy(query ->
+                assertThat(query).contains("include=properties", "fields=id,name,properties").doesNotContain("aspectNames"));
+        assertThat(BenchmarkJson.field(BenchmarkJson.child(report, "configuration"), "listingFields").getListValue().getValuesList())
+                .extracting(value -> value.getStringValue()).containsExactly("name", "properties");
         assertThat(json).doesNotContain("private-password", "rest-private-ticket", "grpc-private-ticket");
         assertThat(Files.readAllLines(temporary.resolve("results/samples.csv"))).hasSize(43);
         assertThatIllegalArgumentException().isThrownBy(() -> RepositoryBenchmark.run(config("results", "--scenarios=node")));
@@ -184,6 +205,16 @@ class RepositoryBenchmarkTest {
                     assertThatThrownBy(() -> client.download("doc", java.io.OutputStream.nullOutputStream()))
                             .isInstanceOf(java.net.http.HttpTimeoutException.class));
         } finally { releaseBody.countDown(); }
+    }
+
+    @Test
+    void channelPoolUsesSeparateTransportConnections() throws Exception {
+        RepositoryBenchmark.run(config("channels", "--scenarios=download", "--protocols=grpc", "--grpc-channels=4",
+                "--concurrency=4", "--requests=8", "--warmup=4", "--repetitions=1"));
+        assertThat(grpcConnections).hasSize(4);
+        var report = BenchmarkJson.parse(Files.readString(temporary.resolve("channels/report.json")));
+        assertThat(BenchmarkJson.field(BenchmarkJson.child(report, "configuration"), "grpcChannels").getNumberValue()).isEqualTo(4);
+        assertThat(BenchmarkJson.text(report, "status")).isEqualTo("completed");
     }
 
 }

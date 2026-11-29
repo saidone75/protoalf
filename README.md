@@ -16,6 +16,7 @@ Work in progress.
 The shared contract is in [`proto/protoalf/v1/alfresco.proto`](proto/protoalf/v1/alfresco.proto).
 API details are in the [Javadoc](https://saidone75.github.io/protoalf/javadoc/).
 Folder listings can skip exact totals; existing calls keep exact counting by default.
+Listings and searches return name, type and properties by default; use a `*` field mask or `NodeServiceClient.getNode` for complete snapshots.
 
 ## Build and run
 
@@ -56,3 +57,6 @@ claude mcp add --transport http alfresco http://localhost:8090/mcp
 ```
 
 Performance regression runs: `./run-benchmark.bb` ([instructions](doc/BENCHMARK.md#automated-docker-regression-run)).
+Content channels: configure `MCP_GRPC_CONTENT_CHANNELS` for Docker (default `1`, range `1..64`).
+Platform logging defaults to `info`; set `PROTOALF_LOG_LEVEL=debug` to log each RPC.
+Upload staging uses configurable memory/disk limits ([settings](doc/UPLOADS.md)).
