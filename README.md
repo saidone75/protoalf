@@ -59,3 +59,4 @@ claude mcp add --transport http alfresco http://localhost:8090/mcp
 Performance regression runs: `./run-benchmark.bb` ([instructions](doc/BENCHMARK.md#automated-docker-regression-run)).
 Content channels: configure `MCP_GRPC_CONTENT_CHANNELS` for Docker (default `1`, range `1..64`).
 Platform logging defaults to `info`; set `PROTOALF_LOG_LEVEL=debug` to log each RPC.
+Upload staging uses configurable memory/disk limits ([settings](doc/UPLOADS.md)).

@@ -1,8 +1,10 @@
 package org.saidone.protoalf.platform;
 
 import io.grpc.Status;
+import io.grpc.Context;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
+import io.grpc.stub.ServerCallStreamObserver;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,9 +15,6 @@ import org.alfresco.service.cmr.repository.ContentService;
 import org.saidone.protoalf.api.*;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 /**
  * Exposes document content access and streaming transfers through gRPC.
@@ -25,7 +24,7 @@ import java.nio.file.Path;
  * The streaming extensions download stored bytes and upload new documents larger than a unary message can hold.
  *
  * <p>Downloads resolve the reader in a read-only transaction, then stream outside that transaction to avoid
- * duplicate output on transaction retries. Uploads spool bytes to a temporary file and create the document in a
+ * duplicate output on transaction retries. Uploads stage bytes in bounded memory or a temporary file and create the document in a
  * retryable read-write transaction only after the client completes. Repository work always runs as the
  * authenticated caller. Downloads respect transport readiness and use a dedicated bounded executor. The
  * owner must call {@link #close()} when disposing a directly constructed adapter.
@@ -36,6 +35,7 @@ import java.nio.file.Path;
 public final class GrpcContentService extends ContentServiceGrpc.ContentServiceImplBase implements AutoCloseable {
 
     private final ContentDownloads downloads;
+    private final UploadStaging uploads;
 
     /**
      * Shared caller-context, transaction, reference-resolution and error-mapping helper.
@@ -77,6 +77,11 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
     }
 
     GrpcContentService(ServiceRegistry services, SynchronousTransformClient transforms, int downloadConcurrency) {
+        this(services, transforms, downloadConcurrency, new UploadStaging());
+    }
+
+    GrpcContentService(ServiceRegistry services, SynchronousTransformClient transforms, int downloadConcurrency, UploadStaging uploads) {
+        this.uploads = uploads;
         this.downloads = new ContentDownloads(downloadConcurrency);
         this.support = new GrpcServiceSupport(services);
         this.mapper = new NodeMapper(services);
@@ -154,17 +159,19 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
         downloads.start(content, observer);
     }
 
-    /** Cancels active transfers and releases the dedicated download executor. */
+    /** Cancels active transfers and releases download workers and upload staging resources. */
     @Override public void close() {
         downloads.close();
+        uploads.close();
     }
 
     /**
      * Creates a new document from a client stream consisting of one header followed by data chunks.
      *
-     * <p>Bytes are spooled before repository creation; no node is created until the client completes. The
+     * <p>Bytes are staged before repository creation; no node is created until the client completes. The
      * maximum total payload is {@link #MAX_UPLOAD_BYTES}. Protocol violations and excess size yield {@code
-     * INVALID_ARGUMENT}; missing caller identity yields {@code UNAUTHENTICATED}.
+     * INVALID_ARGUMENT}; missing caller identity yields {@code UNAUTHENTICATED}. Exhausted concurrency or
+     * temporary-storage budgets yield {@code RESOURCE_EXHAUSTED}. Memory pressure falls back to disk.
      *
      * @param observer receives one created document after commit, or a gRPC error
      * @return a request observer that consumes the header and content chunks
@@ -197,15 +204,20 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                 }
             };
         }
-        return new Upload(observer, user, maxBytes);
+        val upload = new Upload(observer, user, maxBytes);
+        if (observer instanceof ServerCallStreamObserver<?>) {
+            val server = (ServerCallStreamObserver<Node>) observer;
+            server.setOnCancelHandler(upload::cancel);
+        }
+        return upload;
     }
 
     /**
-     * Receives one document upload, spooling bytes before the transactional repository write.
+     * Receives one document upload, staging bytes before the transactional repository write.
      *
      * <p>The first message must be a header and every later message must contain data. A terminal state
      * prevents further processing after completion, cancellation or failure. Every terminal path attempts to
-     * close and delete the spool file; cleanup errors are logged without replacing the original RPC outcome.
+     * release memory, close and delete any spool; cleanup errors do not replace the original RPC outcome.
      */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private final class Upload implements StreamObserver<UploadContentRequest> {
@@ -231,14 +243,9 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
         private CreateDocumentHeader header;
 
         /**
-         * Temporary spool path, or null before creation and after cleanup.
+         * Repeatable staging source, or null before admission and after cleanup.
          */
-        private Path file;
-
-        /**
-         * Open spool output, or null before allocation and after cleanup.
-         */
-        private OutputStream out;
+        private UploadStaging.Stage stage;
 
         /**
          * Number of content bytes accepted after the header.
@@ -256,7 +263,7 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
          *
          * @param request next upload message; the first must contain a header
          */
-        @Override public void onNext(UploadContentRequest request) {
+        @Override public synchronized void onNext(UploadContentRequest request) {
             if (done)
                 return;
             try {
@@ -266,8 +273,7 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                         return;
                     }
                     header = request.getHeader();
-                    file = Files.createTempFile("alfresco-upload-", ".tmp");
-                    out = Files.newOutputStream(file);
+                    stage = uploads.create();
                 } else if (request.getPartCase() == UploadContentRequest.PartCase.HEADER) {
                     fail(Status.INVALID_ARGUMENT.withDescription("The header must be the first message only"));
                 } else if (request.getPartCase() != UploadContentRequest.PartCase.DATA) {
@@ -278,8 +284,10 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                         return;
                     }
                     size += request.getData().size();
-                    request.getData().writeTo(out);
+                    stage.write(request.getData());
                 }
+            } catch (StatusRuntimeException e) {
+                fail(e.getStatus());
             } catch (IOException e) {
                 log.error("Cannot spool the uploaded content", e);
                 fail(Status.INTERNAL.withDescription("Upload failed"));
@@ -287,11 +295,11 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
         }
 
         /**
-         * Closes the spool and creates the document in a retryable write transaction. The file can be reopened
-         * on every attempt. The response is emitted after the transaction completes; the spool is cleaned up
+         * Seals the source and creates the document in a retryable write transaction. A fresh stream is opened
+         * on every attempt. The response is emitted after the transaction completes; staging is cleaned up
          * even if creation fails.
          */
-        @Override public void onCompleted() {
+        @Override public synchronized void onCompleted() {
             if (done)
                 return;
             if (header == null) {
@@ -299,12 +307,20 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                 return;
             }
             done = true;
-            val spool = file;
+            val source = stage;
+            val context = Context.current();
             Status failure = null;
             Node node = null;
             try {
-                out.close();
-                node = support.transact(user, false, () -> mapper.map(writer.createDocument(support.ref(header.getParentRef()), header.getName(), header.getType(), header.getPropertiesMap(), header.getAspectsList(), header.getMimetype(), header.getEncoding(), spool)));
+                source.seal();
+                node = support.transact(user, false, () -> {
+                    if (context.isCancelled())
+                        throw Status.CANCELLED.asRuntimeException();
+                    val result = mapper.map(writer.createDocument(support.ref(header.getParentRef()), header.getName(), header.getType(), header.getPropertiesMap(), header.getAspectsList(), header.getMimetype(), header.getEncoding(), source));
+                    if (context.isCancelled())
+                        throw Status.CANCELLED.asRuntimeException();
+                    return result;
+                });
             } catch (IOException e) {
                 log.error("Cannot close the upload spool", e);
                 failure = Status.INTERNAL.withDescription("Upload failed");
@@ -327,7 +343,7 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
          *
          * @param t client-side or transport failure
          */
-        @Override public void onError(Throwable t) {
+        @Override public synchronized void onError(Throwable t) {
             // Cancelled or broken by the client: nothing to report back.
             if (done)
                 return;
@@ -348,26 +364,20 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
         }
 
         /**
-         * Closes the spool output and deletes the temporary file, if present. Repeated calls are safe; cleanup
-         * failures are logged and do not replace the original RPC result.
+         * Releases memory, temporary storage and admission capacity. Repeated calls are safe.
          */
         private void cleanup() {
-            try {
-                if (out != null)
-                    out.close();
-            } catch (IOException e) {
-                log.debug("Cannot close the upload spool", e);
-            } finally {
-                out = null;
-            }
-            try {
-                if (file != null)
-                    Files.deleteIfExists(file);
-            } catch (IOException e) {
-                log.warn("Cannot delete the upload spool {}", file, e);
-            } finally {
-                file = null;
-            }
+            if (stage != null)
+                stage.close();
+            stage = null;
+        }
+
+        /** Cancellation before client half-close also releases staging capacity. */
+        private synchronized void cancel() {
+            if (done)
+                return;
+            done = true;
+            cleanup();
         }
     }
 }

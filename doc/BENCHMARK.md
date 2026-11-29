@@ -245,6 +245,8 @@ The automated benchmark now explicitly selects name/properties for listings. Liv
 
 The download pump allocates its reusable buffer lazily, sizing it to positive content length up to the existing 1 MiB chunk limit. A 10 KiB document therefore uses a 10 KiB buffer instead of 1 MiB. Zero or unknown/negative sizes use an 8 KiB fallback. Metadata is only an allocation hint: the pump reads until EOF even when the actual stream exceeds that size. Missing content still completes without opening a stream, and readiness/cancellation behavior is unchanged. Tests cover short reads, empty content, inaccurate size hints and bounded allocation for very large sizes. Live throughput, allocation and p95 comparisons remain to be run; no performance gain is claimed from unit tests.
 
+Uploads now use [configurable hybrid memory/disk staging](UPLOADS.md). This read-only harness does not measure uploads; download and listing results do not establish upload improvements. Add a separate opt-in mutation workload with fixture cleanup before comparing upload staging configurations.
+
 `text` is deliberately gRPC-only: the public REST original-content endpoint is not equivalent to synchronous text extraction. A rendition download must not be presented as the same workload without accounting for rendition creation and reuse. Its latency and byte throughput describe a whole extracted document, not a single slice; gRPC context deadlines cover the entire document operation.
 
 ## Results

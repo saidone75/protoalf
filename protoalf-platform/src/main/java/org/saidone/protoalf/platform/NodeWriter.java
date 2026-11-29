@@ -24,8 +24,6 @@ import org.saidone.protoalf.api.PropertyValue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -46,7 +44,7 @@ import java.util.stream.Collectors;
  * Names and content use dedicated request fields. Typed property values must match dictionary cardinality
  * and datatypes; protected, reserved and system properties are rejected before mutation where possible.
  *
- * <p>Uploads backed by a file reopen the input stream for each transaction attempt. This is essential when
+ * <p>Uploads reopen their staged input stream for each transaction attempt. This is essential when
  * Alfresco retries creation after the bytes have already been received.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -229,12 +227,12 @@ final class NodeWriter {
      * @param aspects known non-system aspects to add before setting metadata
      * @param mimetype MIME type, or blank to infer it from the filename
      * @param encoding character encoding, or blank for UTF-8
-     * @param file repeatably readable spool file containing the new document bytes
+     * @param data repeatable source containing the new document bytes
      * @return the created document reference
      * @throws IllegalArgumentException if input validation fails or the requested operation is unsupported
      * @throws ContentIOException if the source content cannot be opened or read
      */
-    NodeRef createDocument(NodeRef parent, String name, String type, Map<String, Property> properties, List<String> aspects, String mimetype, String encoding, Path file) {
+    NodeRef createDocument(NodeRef parent, String name, String type, Map<String, Property> properties, List<String> aspects, String mimetype, String encoding, InputSource data) {
         val typeName = type.isBlank() ? ContentModel.TYPE_CONTENT : fileType(type);
         if (isFolder(typeName))
             throw new IllegalArgumentException("type must be cm:content or one of its subtypes");
@@ -244,7 +242,7 @@ final class NodeWriter {
         addAspects(ref, aspectNames);
         if (!values.isEmpty())
             services.getNodeService().addProperties(ref, values);
-        write(ref, name, mimetype, encoding, () -> Files.newInputStream(file));
+        write(ref, name, mimetype, encoding, data);
         return ref;
     }
 
@@ -310,7 +308,7 @@ final class NodeWriter {
      * writer closes every stream returned by {@link #open}.
      */
     @FunctionalInterface
-    private interface InputSource {
+    interface InputSource {
 
         /**
          * Opens a fresh stream positioned at the start of the supplied content.

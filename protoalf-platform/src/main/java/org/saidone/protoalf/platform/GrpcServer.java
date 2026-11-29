@@ -6,6 +6,7 @@ import io.grpc.ServerInterceptors;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import lombok.Setter;
 import org.alfresco.repo.node.archive.NodeArchiveService;
 import org.alfresco.repo.rendition2.SynchronousTransformClient;
 import org.alfresco.service.ServiceRegistry;
@@ -70,6 +71,21 @@ public final class GrpcServer {
     private Server server;
 
     private GrpcContentService contentService;
+
+    /** Per-upload retained payload threshold in bytes; zero selects disk staging immediately. */
+    @Setter private long uploadMemoryThreshold = 1048576;
+
+    /** Aggregate retained upload payload budget in bytes, excluding transport buffers and object overhead. */
+    @Setter private long uploadMemoryLimit = 16777216;
+
+    /** Aggregate temporary spool byte budget; content-store writes are accounted by Alfresco separately. */
+    @Setter private long uploadTemporaryLimit = 8589934592L;
+
+    /** Maximum admitted uploads, including those waiting for a repository transaction to commit. */
+    @Setter private int uploadConcurrency = 8;
+
+    /** Optional staging directory; blank uses the JVM temporary directory. */
+    @Setter private String uploadTempDirectory = "";
 
     /**
      * Bounded worker pool owned by this listener and released during shutdown.
@@ -163,7 +179,8 @@ public final class GrpcServer {
             throw new IllegalArgumentException("TLS is required for non-loopback gRPC listeners");
         executor = new ThreadPoolExecutor(threads, threads, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1024), new ThreadPoolExecutor.AbortPolicy());
         try {
-            contentService = new GrpcContentService(services, transforms, threads);
+            val uploads = new UploadStaging(uploadMemoryThreshold, uploadMemoryLimit, uploadTemporaryLimit, uploadConcurrency, uploadTempDirectory);
+            contentService = new GrpcContentService(services, transforms, threads, uploads);
             val tickets = new TicketInterceptor(services.getAuthenticationService());
             val calls = new CallLoggingInterceptor();
             // Intercepted too: the interceptor lets Authenticate through and rejects anything else without a ticket.

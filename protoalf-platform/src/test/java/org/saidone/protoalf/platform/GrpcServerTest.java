@@ -2,14 +2,44 @@ package org.saidone.protoalf.platform;
 
 import lombok.val;
 import org.alfresco.service.ServiceRegistry;
+import org.alfresco.repo.node.archive.NodeArchiveService;
+import org.alfresco.repo.rendition2.SynchronousTransformClient;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.beans.factory.config.PropertyPlaceholderConfigurer;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 
 import java.net.ServerSocket;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
 class GrpcServerTest {
+
+    @Test
+    void springPropertiesWireAndValidateUploadLimits() throws Exception {
+        val defaults = new ClassPathResource("alfresco/module/protoalf-platform/alfresco-global.properties");
+        val properties = new Properties();
+        try (val input = defaults.getInputStream()) {
+            properties.load(input);
+        }
+        properties.setProperty("protoalf.upload.max-concurrent", "0");
+        try (val context = new GenericApplicationContext()) {
+            context.getBeanFactory().registerSingleton("ServiceRegistry", mock(ServiceRegistry.class));
+            context.getBeanFactory().registerSingleton("synchronousTransformClient", mock(SynchronousTransformClient.class));
+            context.getBeanFactory().registerSingleton("nodeArchiveService", mock(NodeArchiveService.class));
+            new XmlBeanDefinitionReader(context).loadBeanDefinitions(new ClassPathResource("alfresco/module/protoalf-platform/context/grpc-context.xml"));
+            val placeholders = new PropertyPlaceholderConfigurer();
+            placeholders.setProperties(properties);
+            context.addBeanFactoryPostProcessor(placeholders);
+            val failure = assertThrows(BeanCreationException.class, context::refresh);
+            assertTrue(failure.getMostSpecificCause() instanceof IllegalArgumentException);
+            assertTrue(failure.getMostSpecificCause().getMessage().contains("Upload limits"));
+        }
+    }
 
     @Test
     void explicitBenchmarkOverrideAllowsRemotePlaintext() throws Exception {
