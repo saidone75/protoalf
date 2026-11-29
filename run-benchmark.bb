@@ -296,6 +296,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
           (str/join "\n" (concat ["# REST/gRPC repository benchmark" "" (str "Status: **" (:status summary) "**") ""
                                    (str "Client revision: `" (:gitRevision summary) "`; dirty: `" (:dirty summary) "`.") ""
                                    (str "Content pool channels: " (get-in summary [:configuration :grpcChannels] 1) ". Metadata uses the primary channel.") ""
+                                   (str "Platform log level: " (get summary :serverLogLevel "not recorded") ".") ""
                                    (str "Localhost, warm caches; " (get-in summary [:configuration :transport]) ". Median of repetitions.") ""]
                                   (when (seq table) ["## Downloads: 10 KiB / 1 MiB / 100 MiB" ""
                                                      (formatted-table ["File" "Concurrent" "REST MiB/s" "gRPC MiB/s" "gRPC / REST" "REST p95 ms" "gRPC p95 ms"]
@@ -421,7 +422,8 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
                        :listingFields ["name" "properties"]
                        :repetitions (:repetitions args) :concurrency (:workers args) :timeoutSeconds (:timeout-seconds args)
                        :transport "REST HTTP / gRPC plaintext" :cache "warm" :corpusVersion 2 :user (or (System/getenv "BENCH_USERNAME") "mcp")}
-        summary (atom {:status "running" :rows [] :configuration configuration :started (str (Instant/now)) :threshold (:threshold args)})
+        summary (atom {:status "running" :rows [] :configuration configuration :started (str (Instant/now)) :threshold (:threshold args)
+                       :serverLogLevel (or (System/getenv "PROTOALF_LOG_LEVEL") "info")})
         closing? (atom false)
         hook (Thread. #(finish! context args summary closing? true))]
     (doseq [tool ["docker" "java" "mvn"]] (when-not (fs/which tool) (fail (str "Required command not found: " tool))))

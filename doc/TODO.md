@@ -151,3 +151,11 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
     Implemented: lazy buffers use positive content size capped at 1 MiB, with an 8 KiB fallback for zero/unknown size. A 10 KiB download uses a 10 KiB buffer; streams still read to EOF regardless of the metadata hint. Tests cover partial reads, empty streams, inconsistent sizes and very large size hints; existing backpressure and cancellation tests remain in place. No live benchmark was run for this change.
 
     Remaining: measure allocations/GC, throughput and p95 on 10 KiB / 1 MiB / 100 MiB fixtures and mixed workloads. Confirm reduced buffer allocation improves small-request behavior without hurting large transfers. Profile ByteString copies and compare chunk sizes only if measurements justify further changes.
+
+11. **Measure the cost of per-call diagnostic logging.**
+
+    Sources: Docker dev-log4j/dev-log4j2 overrides, Compose settings and CallLoggingInterceptor.
+
+    Implemented: Docker uses INFO for the platform by default instead of DEBUG, removing one diagnostic log line per successful RPC. PROTOALF_LOG_LEVEL=debug restores detailed RPC logging. Error and lifecycle logs retain their existing severity. The selected baseline's stack.log confirms DEBUG success logging; new runner reports record serverLogLevel as experimental metadata without invalidating the existing workload baseline. No live benchmark was run for this change.
+
+    Remaining: compare the same baseline workload with INFO and DEBUG, examining throughput, p95, CPU and log I/O. Keep logging consistent for subsequent code comparisons; do not attribute reduced logging overhead to faster repository operations.

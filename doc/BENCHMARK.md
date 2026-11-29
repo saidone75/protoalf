@@ -39,6 +39,8 @@ The selected local baseline is `benchmark-results/2026-11-29T14-33-00.406549931Z
 ./run-benchmark.bb --grpc-channels=4 --baseline=benchmark-results/baseline-name-properties
 ```
 
+Docker platform logging now defaults to `info`, avoiding a DEBUG line for every successful RPC while retaining lifecycle, client-error and server-error logs. Use `PROTOALF_LOG_LEVEL=debug ./run-benchmark.bb ...` to restore detailed RPC diagnostics. The selected baseline's stored stack log confirms per-call DEBUG output; its recorded configuration predates the explicit logging metadata. New reports record `serverLogLevel` outside regression configuration so this logging optimization can be compared with that baseline without changing the requested workload. Treat the log level as an experimental variable, keep it fixed in later comparisons and distinguish removing diagnostic I/O from repository or transport improvements. The baseline remains unchanged; no new live measurements were run for this change.
+
 These are exploratory warm-cache runs, not statistical significance tests. Compare on the same idle host, inspect per-repetition variation and rerun suspected regressions. REST uses HTTP and the automated Docker benchmark uses gRPC plaintext. TLS runs need a separate baseline: transport settings are part of configuration and incompatible baselines are rejected. Metrics are sampled from Docker; SQL/GC profiling and cold-cache orchestration remain separate work.
 
 `./run-benchmark.bb --help` lists tuning options. For a faster lifecycle smoke test:

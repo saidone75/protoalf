@@ -9,6 +9,7 @@ services:
         -Dshare.port=8180
         -Dprotoalf.host=0.0.0.0
         -Dprotoalf.port=9090
+        -Dprotoalf.log.level=${PROTOALF_LOG_LEVEL:-info}
         -Dprotoalf.allow-insecure-remote=true
         -Dprotoalf.tls.certificate=
         -Dprotoalf.tls.private-key=
