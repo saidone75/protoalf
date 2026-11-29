@@ -26,7 +26,8 @@ import java.util.concurrent.*;
  * downloads use a separate bounded pool, with at most one active transfer per configured repository worker.
  *
  * <p>A certificate and private key enable server-side TLS. Plaintext listeners are restricted to loopback
- * addresses. Lifecycle methods are synchronized and repeated start/stop calls are safe.
+ * addresses unless explicitly enabled for isolated benchmarks. Lifecycle methods are synchronized and repeated
+ * start/stop calls are safe.
  */
 @Slf4j
 public final class GrpcServer {
@@ -50,6 +51,8 @@ public final class GrpcServer {
      * Whether start is allowed to create a listener.
      */
     private final boolean enabled;
+
+    private final boolean allowInsecureRemote;
 
     /**
      * Bind hostname and TLS certificate/private-key paths; empty paths select plaintext.
@@ -104,6 +107,25 @@ public final class GrpcServer {
      * @param privateKey PEM private-key path, or blank for plaintext
      */
     public GrpcServer(ServiceRegistry services, SynchronousTransformClient transforms, NodeArchiveService archive, boolean enabled, String host, int port, int threads, int maxMessageSize, String certificate, String privateKey) {
+        this(services, transforms, archive, enabled, host, port, threads, maxMessageSize, certificate, privateKey, false);
+    }
+
+    /**
+     * Creates a listener with an explicit plaintext exception for isolated benchmark networks.
+     *
+     * @param services secured Alfresco services
+     * @param transforms optional transform client
+     * @param archive optional archive service
+     * @param enabled whether to start the listener
+     * @param host bind address
+     * @param port listener port
+     * @param threads repository worker count
+     * @param maxMessageSize maximum inbound message bytes
+     * @param certificate TLS certificate path, or blank
+     * @param privateKey TLS private-key path, or blank
+     * @param allowInsecureRemote explicitly allow remote plaintext for isolated benchmarks; default false
+     */
+    public GrpcServer(ServiceRegistry services, SynchronousTransformClient transforms, NodeArchiveService archive, boolean enabled, String host, int port, int threads, int maxMessageSize, String certificate, String privateKey, boolean allowInsecureRemote) {
         this.services = services;
         this.transforms = transforms;
         this.archive = archive;
@@ -114,17 +136,19 @@ public final class GrpcServer {
         this.maxMessageSize = maxMessageSize;
         this.certificate = certificate;
         this.privateKey = privateKey;
+        this.allowInsecureRemote = allowInsecureRemote;
     }
 
     /**
      * Starts the listener unless disabled or already running. Validates configuration, allocates a bounded
      * worker pool and registers every repository adapter with ticket interception.
      *
-     * <p>TLS requires both a certificate and key. Without TLS, the resolved bind address must be loopback.
+     * <p>TLS requires both a certificate and key. Without TLS, the resolved bind address must be loopback
+     * unless the isolated-benchmark exception is explicitly enabled.
      * Startup failures after executor allocation shut down that executor before propagating the error.
      *
      * @throws IllegalArgumentException if listener limits or TLS settings are invalid, or plaintext binds
-     *     outside loopback
+     *     outside loopback without the explicit exception
      * @throws Exception if address resolution, TLS setup or listener startup fails
      */
     public synchronized void start() throws Exception {
@@ -135,7 +159,7 @@ public final class GrpcServer {
         val tls = !certificate.isBlank() && !privateKey.isBlank();
         if (certificate.isBlank() != privateKey.isBlank())
             throw new IllegalArgumentException("TLS requires certificate and key");
-        if (!tls && !InetAddress.getByName(host).isLoopbackAddress())
+        if (!tls && !allowInsecureRemote && !InetAddress.getByName(host).isLoopbackAddress())
             throw new IllegalArgumentException("TLS is required for non-loopback gRPC listeners");
         executor = new ThreadPoolExecutor(threads, threads, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1024), new ThreadPoolExecutor.AbortPolicy());
         try {

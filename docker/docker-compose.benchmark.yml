@@ -1,0 +1,21 @@
+# Only run-benchmark.bb applies this override. Normal development startup keeps TLS.
+services:
+  acs:
+    environment:
+      JAVA_OPTS: >-
+        -Dsolr.secureComms=none
+        -Dmessaging.broker.url="failover:(nio://activemq:61616)?timeout=3000&jms.useCompression=true"
+        -Dshare.host=localhost
+        -Dshare.port=8180
+        -Dprotoalf.host=0.0.0.0
+        -Dprotoalf.port=9090
+        -Dprotoalf.allow-insecure-remote=true
+        -Dprotoalf.tls.certificate=
+        -Dprotoalf.tls.private-key=
+    ports: !override
+      - "8080:8080"
+      - "8888:8888"
+      - "127.0.0.1:9090:9090"
+  mcp:
+    environment:
+      ALFRESCO_GRPC_TRUST_CERTIFICATE: ""

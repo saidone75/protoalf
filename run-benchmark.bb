@@ -296,7 +296,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
           (str/join "\n" (concat ["# REST/gRPC repository benchmark" "" (str "Status: **" (:status summary) "**") ""
                                    (str "Client revision: `" (:gitRevision summary) "`; dirty: `" (:dirty summary) "`.") ""
                                    (str "Content pool channels: " (get-in summary [:configuration :grpcChannels] 1) ". Metadata uses the primary channel.") ""
-                                   "Localhost, warm caches; REST HTTP, gRPC TLS. Median of repetitions." ""]
+                                   (str "Localhost, warm caches; " (get-in summary [:configuration :transport]) ". Median of repetitions.") ""]
                                   (when (seq table) ["## Downloads: 10 KiB / 1 MiB / 100 MiB" ""
                                                      (formatted-table ["File" "Concurrent" "REST MiB/s" "gRPC MiB/s" "gRPC / REST" "REST p95 ms" "gRPC p95 ms"]
                                                                       table #{1 2 3 4 5 6} style)])
@@ -355,8 +355,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
     (println "Starting Docker environment...")
     (command! context (into compose ["up" "-d" "--force-recreate"]) (fs/path output "startup.log") {:timeout (:startup-timeout args)})
     (wait-ready! repository (:startup-timeout args))
-    (let [ca (str (fs/path output "ca.crt"))]
-      (command! context (into compose ["exec" "-T" "acs" "cat" "/grpc-certs/ca.crt"]) ca)
+    (do
       (println "Preparing/reusing deterministic benchmark fixtures...")
       (let [listing (when (some #{"list" "list-no-count"} (:workloads args)) (listing-fixture! repository args))
             corpus (cond-> []
@@ -364,7 +363,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
                      (some #{"list"} (:workloads args)) (conj listing)
                      (some #{"list-no-count"} (:workloads args)) (conj (assoc listing :label "listing-no-count" :scenario "list-no-count" :protocols ["grpc"])))
             env {"BENCH_USERNAME" user "BENCH_PASSWORD" password "BENCH_REST_URL" (:url repository)
-                 "BENCH_GRPC_HOST" "localhost" "BENCH_GRPC_PORT" "9090" "BENCH_GRPC_CA" ca "BENCH_GRPC_AUTHORITY" "localhost"}]
+                 "BENCH_GRPC_HOST" "localhost" "BENCH_GRPC_PORT" "9090" "BENCH_GRPC_CA" "" "BENCH_GRPC_AUTHORITY" ""}]
         (write-json! (fs/path output "fixtures.json") corpus)
         (write-json! (fs/path output "discovery.json") (request! repository :get "/api/discovery"))
         (let [ids (str/split-lines (capture! context (into compose ["ps" "-q"])))]
@@ -413,13 +412,14 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
     (write-report! (:output args) @summary)))
 
 (defn run! [args]
-  (let [context {:compose ["docker" "compose" "-f" (str (fs/path repo "docker/docker-compose.yml"))]
+  (let [context {:compose ["docker" "compose" "-f" (str (fs/path repo "docker/docker-compose.yml"))
+                           "-f" (str (fs/path repo "docker/docker-compose.benchmark.yml"))]
                  :processes (atom #{}) :cancelled? (atom false)}
         baseline (when (:baseline args) (read-json (fs/path (:baseline args) "summary.json")))
         configuration {:requests (:requests args) :largeRequests (:large-requests args) :warmup (:warmup args) :largeWarmup (:large-warmup args)
                        :scenarios (:workloads args) :listingItems (:listing-items args) :pageSize (:page-size args) :grpcChannels (:grpc-channels args)
                        :repetitions (:repetitions args) :concurrency (:workers args) :timeoutSeconds (:timeout-seconds args)
-                       :transport "REST HTTP / gRPC TLS" :cache "warm" :corpusVersion 2 :user (or (System/getenv "BENCH_USERNAME") "mcp")}
+                       :transport "REST HTTP / gRPC plaintext" :cache "warm" :corpusVersion 2 :user (or (System/getenv "BENCH_USERNAME") "mcp")}
         summary (atom {:status "running" :rows [] :configuration configuration :started (str (Instant/now)) :threshold (:threshold args)})
         closing? (atom false)
         hook (Thread. #(finish! context args summary closing? true))]

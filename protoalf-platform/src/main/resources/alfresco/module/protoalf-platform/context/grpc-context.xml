@@ -17,6 +17,7 @@
         <constructor-arg value="${protoalf.max-message-size}"/>
         <constructor-arg value="${protoalf.tls.certificate}"/>
         <constructor-arg value="${protoalf.tls.private-key}"/>
+        <constructor-arg value="${protoalf.allow-insecure-remote}"/>
     </bean>
 
 </beans>

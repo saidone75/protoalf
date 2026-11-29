@@ -6,7 +6,7 @@ The low-level runner requires JDK 21+, Maven and a running ACS instance with the
 
 ## Automated Docker regression run
 
-Requires JDK 21+, Maven, Babashka 1.13+ and Docker Compose v2. From the repository root:
+Requires JDK 21+, Maven, Babashka 1.13+ and Docker Compose v2.24.4+ (for `!override`). From the repository root:
 
 ```bash
 ./run-benchmark.bb
@@ -14,7 +14,7 @@ Requires JDK 21+, Maven, Babashka 1.13+ and Docker Compose v2. From the reposito
 
 The same runner is also available as `bb benchmark`. This command builds and tests all Maven modules, rebuilds the ACS/MCP images, recreates the development stack, waits for authenticated ACS access, prepares fixtures and runs download benchmarks. It then stops the stack with `docker compose down`, including on benchmark failures or Ctrl+C. Database/content/certificate volumes are retained. It takes ownership of the development stack even when it was already running; use it when that stack can be restarted and stopped. A build failure before startup leaves the existing stack untouched.
 
-The corpus is fixed: **small 10 KiB, medium 1 MiB, large 100 MiB**, with deterministic, poorly compressible bytes. Fixtures are created once under the benchmark user's home in `Benchmark` and reused. Fixture names and generation are versioned; a different corpus version requires a new baseline. Existing content is never overwritten: sizes and preflight SHA-256 fingerprints must match. Upload preparation is outside measurements. The default user is `mcp`, with `BENCH_PASSWORD` falling back to `MCP_ALFRESCO_PASSWORD` or the stack default `example`. For a custom Compose password, export `MCP_ALFRESCO_PASSWORD` before running; `BENCH_USERNAME`/`BENCH_PASSWORD` can select another existing repository user. The orchestrator always targets the local stack on REST 8080 and gRPC 9090 and reads its TLS CA automatically.
+The corpus is fixed: **small 10 KiB, medium 1 MiB, large 100 MiB**, with deterministic, poorly compressible bytes. Fixtures are created once under the benchmark user's home in `Benchmark` and reused. Fixture names and generation are versioned; a different corpus version requires a new baseline. Existing content is never overwritten: sizes and preflight SHA-256 fingerprints must match. Upload preparation is outside measurements. The default user is `mcp`, with `BENCH_PASSWORD` falling back to `MCP_ALFRESCO_PASSWORD` or the stack default `example`. For a custom Compose password, export `MCP_ALFRESCO_PASSWORD` before running; `BENCH_USERNAME`/`BENCH_PASSWORD` can select another existing repository user. The orchestrator always targets the local stack on REST 8080 and gRPC 9090 and uses gRPC plaintext through `docker/docker-compose.benchmark.yml`. This override explicitly permits plaintext on the container network and publishes gRPC only on host loopback. Normal stack startup retains TLS; the low-level runner still supports TLS through `BENCH_GRPC_CA`.
 
 Defaults use concurrency **1,4**, three repetitions, 100 measured requests/20 warmups per cell for small and medium files and listings, and 8 requests/4 warmups for large files. Both download and listing scenarios run by default. Results go to `benchmark-results/<UTC timestamp>/`, which survives Maven clean and is ignored by Git:
 
@@ -33,7 +33,7 @@ Create a named baseline, then compare a later revision:
 
 Comparison uses absolute throughput and p95 latency for **each protocol and concurrency**, rather than only their ratio. A throughput drop or p95 increase over the threshold fails the run. Parameters, corpus fingerprints and benchmark user must match; baseline files use this orchestrator's `summary.json` format. No baseline is replaced automatically. Exit codes are **0** for success, **2** for a detected regression, **1** for setup/test/cleanup failures, and **130** for interruption. Existing output directories are rejected.
 
-These are exploratory warm-cache runs, not statistical significance tests. Compare on the same idle host, inspect per-repetition variation and rerun suspected regressions. REST uses HTTP while gRPC uses TLS. Metrics are sampled from Docker; SQL/GC profiling and cold-cache orchestration remain separate work.
+These are exploratory warm-cache runs, not statistical significance tests. Compare on the same idle host, inspect per-repetition variation and rerun suspected regressions. REST uses HTTP and the automated Docker benchmark uses gRPC plaintext. TLS runs need a separate baseline: transport settings are part of configuration and incompatible baselines are rejected. Metrics are sampled from Docker; SQL/GC profiling and cold-cache orchestration remain separate work.
 
 `./run-benchmark.bb --help` lists tuning options. For a faster lifecycle smoke test:
 
@@ -42,6 +42,8 @@ These are exploratory warm-cache runs, not statistical significance tests. Compa
 ```
 
 Babashka automation tests run without Docker using `bb test:benchmark`.
+
+The benchmark-only plaintext profile was validated against live ACS on 2026-11-29 with four channels, all three file sizes, concurrency 1/4 and one short repetition: all 48 measured requests succeeded. This lifecycle smoke test is not a throughput baseline. Logs and reports are retained locally under ignored `benchmark-results/plaintext-smoke-20261129/`.
 
 ### Listing measurements
 
@@ -165,6 +167,30 @@ The production pool was measured with one and four channels, identical SHA-256-v
 With four concurrent downloads, median gRPC throughput changed from 219 to 301 MiB/s for 1 MiB files (+37.3%) and from 533 to 685 MiB/s for 100 MiB files (+28.7%); the latter's median per-repetition p95 fell from 781 to 651 ms. Single-download and small-file results were mixed. The unchanged REST control varied substantially (100 MiB concurrent throughput fell from 633 to 387 MiB/s), so these local warm-cache measurements do not establish an optimal default or isolate the pool's contribution. Keep the default at one channel pending representative workload measurements.
 
 Full reports and samples are retained locally under `benchmark-results/production-pool-1-20261129/` and `benchmark-results/production-pool-4-20261129/`; `comparison.md` and `comparison.json` in the latter explicitly compare configurations rather than applying a same-configuration regression gate.
+
+### Full plaintext run, 2026-11-29
+
+The latest full run used REST HTTP / gRPC plaintext, four production content channels, concurrency 1/4, warm caches and three repetitions. Authentication and listings used the primary channel only. Downloads used 100 measured requests / 20 warmups per cell, except 100 MiB files with 8 / 4; listings used 100-node exact-count pages from the stable 1,000-document folder. All **3,696 measured requests succeeded**. Raw reports confirm plaintext, expected download byte counts and no errors; Docker cleanup completed with volumes retained.
+
+Values below are medians across repetitions; p95 is the median of per-repetition p95 values.
+
+| File | Concurrent | REST MiB/s | gRPC MiB/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 KiB | 1 | 0.69 | 1.24 | 1.81x | 21.03 | 9.20 |
+| 10 KiB | 4 | 2.38 | 2.28 | 0.96x | 27.78 | 38.57 |
+| 1 MiB | 1 | 59.48 | 77.56 | 1.30x | 24.78 | 20.88 |
+| 1 MiB | 4 | 147.68 | 202.34 | 1.37x | 46.55 | 37.61 |
+| 100 MiB | 1 | 170.07 | 320.69 | 1.89x | 612.50 | 441.55 |
+| 100 MiB | 4 | 382.56 | 519.70 | 1.36x | 1135.81 | 842.49 |
+
+| Exact-count listing | REST nodes/s | gRPC nodes/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
+|---|---:|---:|---:|---:|---:|
+| Concurrency 1 | 213.41 | 281.06 | 1.32x | 538.81 | 399.26 |
+| Concurrency 4 | 1508.25 | 1983.23 | 1.31x | 352.69 | 258.46 |
+
+gRPC led both listing profiles and five of six download profiles. Small concurrent downloads remained slightly slower than REST and had a higher p95. These results describe this run, not a universal protocol advantage. There is no paired TLS/plaintext or one/four-channel plaintext experiment here, so the results cannot isolate TLS overhead or pool benefit. Historical TLS runs remain separate measurements; use identical transport and workload settings for regression comparisons. Follow up with repeated plaintext runs, small-request CPU/allocation profiling and representative mixed/WAN workloads before changing defaults.
+
+Artifacts are retained locally under ignored `benchmark-results/2026-11-29T10-10-01.729505757Z/` (`report.md`, `summary.json`, per-scenario reports/samples and Docker logs). The harness recorded Java `25.0.5.1`, client revision `46b2d737847c339a02afaf2c71ed76c4d4e73b2c` and a dirty working tree, so the revision alone does not identify the complete measured source state.
 
 ## Workloads and comparability
 

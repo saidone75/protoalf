@@ -1,11 +1,30 @@
 package org.saidone.protoalf.platform;
 
 import lombok.val;
+import org.alfresco.service.ServiceRegistry;
 import org.junit.jupiter.api.Test;
 
+import java.net.ServerSocket;
+
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 class GrpcServerTest {
+
+    @Test
+    void explicitBenchmarkOverrideAllowsRemotePlaintext() throws Exception {
+        int port;
+        try (val socket = new ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        val server = new GrpcServer(mock(ServiceRegistry.class), null, null, true, "0.0.0.0", port, 2, 16777216, "", "", true);
+        try {
+            server.start();
+            server.start();
+        } finally {
+            server.stop();
+        }
+    }
 
     @Test
     void rejectsRemoteCleartext() {
