@@ -300,7 +300,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
                                   (when (seq table) ["## Downloads: 10 KiB / 1 MiB / 100 MiB" ""
                                                      (formatted-table ["File" "Concurrent" "REST MiB/s" "gRPC MiB/s" "gRPC / REST" "REST p95 ms" "gRPC p95 ms"]
                                                                       table #{1 2 3 4 5 6} style)])
-                                  (when (seq listing) ["" "## Listing: full node responses" ""
+                                  (when (seq listing) ["" "## Listing: name and properties (plus node reference)" ""
                                                        "No count is a separate gRPC-only profile; it does not return an exact total." ""
                                                        (formatted-table ["Count" "Concurrent" "REST nodes/s" "gRPC nodes/s" "gRPC / REST" "REST p95 ms" "gRPC p95 ms"]
                                                                         listing #{1 2 3 4 5 6} style)])
@@ -418,6 +418,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
         baseline (when (:baseline args) (read-json (fs/path (:baseline args) "summary.json")))
         configuration {:requests (:requests args) :largeRequests (:large-requests args) :warmup (:warmup args) :largeWarmup (:large-warmup args)
                        :scenarios (:workloads args) :listingItems (:listing-items args) :pageSize (:page-size args) :grpcChannels (:grpc-channels args)
+                       :listingFields ["name" "properties"]
                        :repetitions (:repetitions args) :concurrency (:workers args) :timeoutSeconds (:timeout-seconds args)
                        :transport "REST HTTP / gRPC plaintext" :cache "warm" :corpusVersion 2 :user (or (System/getenv "BENCH_USERNAME") "mcp")}
         summary (atom {:status "running" :rows [] :configuration configuration :started (str (Instant/now)) :threshold (:threshold args)})

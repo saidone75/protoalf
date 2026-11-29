@@ -26,6 +26,7 @@
   (doseq [old [(assoc (baseline) :status "failed")
                (assoc-in (baseline) [:configuration :user] "admin")
                (assoc-in (baseline) [:configuration :transport] "REST HTTP / gRPC TLS")
+               (assoc-in (baseline) [:configuration :listingFields] ["name" "properties"])
                (assoc-in (baseline) [:rows 0 :sha256] "changed")
                (update (baseline) :rows pop)]]
     (is (thrown? clojure.lang.ExceptionInfo (benchmark/compare-baseline (baseline) old 15)))))

@@ -2,12 +2,14 @@ package org.saidone.protoalf.platform;
 
 import io.grpc.Status;
 import io.grpc.stub.ServerCallStreamObserver;
+import lombok.val;
 import org.alfresco.service.cmr.repository.ContentReader;
 import org.junit.jupiter.api.Test;
 import org.saidone.protoalf.api.ContentInfo;
 import org.saidone.protoalf.api.DownloadContentResponse;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -21,6 +23,77 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ContentDownloadsTest {
+
+    @Test
+    void smallContentUsesSmallBufferAndReadsUntilEofDespiteShortReads() throws Exception {
+        val bytes = new byte[10 * 1024];
+        for (int index = 0; index < bytes.length; index++) bytes[index] = (byte) index;
+        val capacity = new AtomicInteger();
+        val input = new ByteArrayInputStream(bytes) {
+            @Override public synchronized int read(byte[] buffer, int offset, int length) {
+                capacity.set(buffer.length);
+                return super.read(buffer, offset, Math.min(length, 137));
+            }
+        };
+        val reader = mock(ContentReader.class);
+        when(reader.getContentInputStream()).thenReturn(input);
+        val response = new Response();
+        response.ready.set(true);
+        try (val downloads = new ContentDownloads(1)) {
+            downloads.start(new ContentFetcher.ContentStream(ContentInfo.newBuilder().setSize(bytes.length).build(), reader), response);
+            await(response.terminal);
+            assertTrue(response.completed);
+            assertNull(response.error);
+            assertEquals(bytes.length, capacity.get());
+            val output = new ByteArrayOutputStream();
+            for (val message : response.messages) message.getData().writeTo(output);
+            assertArrayEquals(bytes, output.toByteArray());
+        }
+    }
+
+    @Test
+    void bufferRemainsBoundedAndIncorrectSizeHintsNeverTruncateTheStream() throws Exception {
+        for (val size : new long[] {1, 1024 * 1024, 100 * 1024 * 1024, Long.MAX_VALUE, 0, -1}) {
+            val bytes = new byte[] {1, 2, 3, 4, 5};
+            val capacity = new AtomicInteger();
+            val input = new ByteArrayInputStream(bytes) {
+                @Override public synchronized int read(byte[] buffer, int offset, int length) {
+                    capacity.set(buffer.length);
+                    return super.read(buffer, offset, length);
+                }
+            };
+            val reader = mock(ContentReader.class);
+            when(reader.getContentInputStream()).thenReturn(input);
+            val response = new Response();
+            response.ready.set(true);
+            try (val downloads = new ContentDownloads(1)) {
+                downloads.start(new ContentFetcher.ContentStream(ContentInfo.newBuilder().setSize(size).build(), reader), response);
+                await(response.terminal);
+                assertTrue(response.completed);
+                assertNull(response.error);
+                assertTrue(capacity.get() > 0 && capacity.get() <= GrpcContentService.DOWNLOAD_CHUNK_SIZE);
+                if (size >= GrpcContentService.DOWNLOAD_CHUNK_SIZE)
+                    assertEquals(GrpcContentService.DOWNLOAD_CHUNK_SIZE, capacity.get());
+                val output = new ByteArrayOutputStream();
+                for (val message : response.messages) message.getData().writeTo(output);
+                assertArrayEquals(bytes, output.toByteArray());
+            }
+        }
+    }
+
+    @Test
+    void emptyStoredContentCompletesWithoutEmittingDataChunks() throws Exception {
+        val response = new Response();
+        response.ready.set(true);
+        try (val downloads = new ContentDownloads(1)) {
+            downloads.start(content(new ByteArrayInputStream(new byte[0])), response);
+            await(response.terminal);
+            assertTrue(response.completed);
+            assertNull(response.error);
+            assertEquals(1, response.messages.size());
+            assertTrue(response.messages.get(0).hasInfo());
+        }
+    }
 
     private static ContentFetcher.ContentStream content(InputStream input) {
         var reader = mock(ContentReader.class);

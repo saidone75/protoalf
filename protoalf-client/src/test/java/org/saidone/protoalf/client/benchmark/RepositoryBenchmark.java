@@ -34,7 +34,7 @@ import java.util.TreeSet;
 /** Opt-in live benchmark; intentionally not named *Test or *IT and never discovers or modifies fixtures. */
 public final class RepositoryBenchmark {
 
-    private static final FieldMask FULL_NODE_FIELDS = FieldMask.newBuilder().addPaths("*").build();
+    private static final FieldMask LISTING_FIELDS = FieldMask.newBuilder().addPaths("name").addPaths("properties").build();
     private RepositoryBenchmark() {}
 
     record Config(String rest, String host, int port, String ca, String authority, String username, String password,
@@ -127,6 +127,7 @@ public final class RepositoryBenchmark {
                 Map.entry("protocols", config.protocols), Map.entry("concurrency", config.concurrency),
                 Map.entry("requests", config.requests), Map.entry("warmup", config.warmup), Map.entry("repetitions", config.repetitions),
                 Map.entry("pageSize", config.pageSize), Map.entry("textChunkBytes", config.textChunk),
+                Map.entry("listingFields", LISTING_FIELDS.getPathsList()),
                 Map.entry("timeoutSeconds", config.timeout.toSeconds())));
         report.put("runs", runs);
         AlfrescoGrpcChannelPool pool = null;
@@ -177,8 +178,8 @@ public final class RepositoryBenchmark {
             if ((config.scenarios.contains("list") || config.scenarios.contains("list-no-count")) && config.protocols.containsAll(List.of("rest", "grpc"))) {
                 var left = new ArrayList<String>();
                 for (var entry : BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesList())
-                    left.add(signature(BenchmarkJson.child(entry.getStructValue(), "entry")));
-                var right = files.list(config.folder, 0, config.pageSize, true, FULL_NODE_FIELDS).getEntriesList().stream().map(node -> signature(node, prefixes)).toList();
+                    left.add(listingSignature(BenchmarkJson.child(entry.getStructValue(), "entry")));
+                var right = files.list(config.folder, 0, config.pageSize, true, LISTING_FIELDS).getEntriesList().stream().map(RepositoryBenchmark::listingSignature).toList();
                 requireEqual(left, right, "Folder page/order mismatch");
             }
             report.put("corpus", corpus);
@@ -199,7 +200,7 @@ public final class RepositoryBenchmark {
                                 case "list", "list-no-count" -> {
                                     if (protocol.equals("rest"))
                                         yield new BenchmarkRunner.Work(BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesCount(), 0);
-                                    val page = files.list(config.folder, 0, config.pageSize, !scenario.equals("list-no-count"), FULL_NODE_FIELDS);
+                                    val page = files.list(config.folder, 0, config.pageSize, !scenario.equals("list-no-count"), LISTING_FIELDS);
                                     if (scenario.equals("list-no-count") && page.getTotalItems() != -1)
                                         throw new IllegalStateException("Platform did not disable exact counting");
                                     yield new BenchmarkRunner.Work(page.getEntriesCount(), 0);
@@ -274,6 +275,14 @@ public final class RepositoryBenchmark {
         String prefix = prefixes.get(value.substring(1, end));
         return prefix == null ? value : prefix + ":" + value.substring(end + 1);
     }
+    private static String listingSignature(Node node) {
+        return node.getNodeRef().substring(node.getNodeRef().lastIndexOf('/') + 1) + "|" + node.getName();
+    }
+
+    private static String listingSignature(Struct node) throws Exception {
+        return BenchmarkJson.text(node, "id") + "|" + BenchmarkJson.text(node, "name");
+    }
+
     private static String signature(Node node, Map<String, String> prefixes) {
         var aspects = new TreeSet<String>();
         node.getAspectsList().stream()
