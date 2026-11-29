@@ -68,7 +68,8 @@ class RepositoryBenchmarkTest {
                     }
                 }).addService(new FileFolderServiceGrpc.FileFolderServiceImplBase() {
                     @Override public void list(ListChildrenRequest request, StreamObserver<ListChildrenResponse> observer) {
-                        observer.onNext(ListChildrenResponse.newBuilder().addEntries(node).setTotalItems(!ignoreCountSelection && request.hasCountTotal() && !request.getCountTotal() ? -1 : 1).build()); observer.onCompleted();
+                        val projected = request.getFields().getPathsList().contains("*") ? node : node.toBuilder().clearAspects().clearParentRef().build();
+                        observer.onNext(ListChildrenResponse.newBuilder().addEntries(projected).setTotalItems(!ignoreCountSelection && request.hasCountTotal() && !request.getCountTotal() ? -1 : 1).build()); observer.onCompleted();
                     }
                 }).addService(new ContentServiceGrpc.ContentServiceImplBase() {
                     @Override public void downloadContent(DownloadContentRequest request, StreamObserver<DownloadContentResponse> observer) {

@@ -1,5 +1,7 @@
 package org.saidone.protoalf.client.benchmark;
 
+import com.google.protobuf.FieldMask;
+
 import com.google.protobuf.Struct;
 import lombok.val;
 import org.saidone.protoalf.api.Node;
@@ -31,6 +33,8 @@ import java.util.TreeSet;
 
 /** Opt-in live benchmark; intentionally not named *Test or *IT and never discovers or modifies fixtures. */
 public final class RepositoryBenchmark {
+
+    private static final FieldMask FULL_NODE_FIELDS = FieldMask.newBuilder().addPaths("*").build();
     private RepositoryBenchmark() {}
 
     record Config(String rest, String host, int port, String ca, String authority, String username, String password,
@@ -174,7 +178,7 @@ public final class RepositoryBenchmark {
                 var left = new ArrayList<String>();
                 for (var entry : BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesList())
                     left.add(signature(BenchmarkJson.child(entry.getStructValue(), "entry")));
-                var right = files.list(config.folder, 0, config.pageSize).getEntriesList().stream().map(node -> signature(node, prefixes)).toList();
+                var right = files.list(config.folder, 0, config.pageSize, true, FULL_NODE_FIELDS).getEntriesList().stream().map(node -> signature(node, prefixes)).toList();
                 requireEqual(left, right, "Folder page/order mismatch");
             }
             report.put("corpus", corpus);
@@ -195,7 +199,7 @@ public final class RepositoryBenchmark {
                                 case "list", "list-no-count" -> {
                                     if (protocol.equals("rest"))
                                         yield new BenchmarkRunner.Work(BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesCount(), 0);
-                                    val page = scenario.equals("list-no-count") ? files.list(config.folder, 0, config.pageSize, false) : files.list(config.folder, 0, config.pageSize);
+                                    val page = files.list(config.folder, 0, config.pageSize, !scenario.equals("list-no-count"), FULL_NODE_FIELDS);
                                     if (scenario.equals("list-no-count") && page.getTotalItems() != -1)
                                         throw new IllegalStateException("Platform did not disable exact counting");
                                     yield new BenchmarkRunner.Work(page.getEntriesCount(), 0);

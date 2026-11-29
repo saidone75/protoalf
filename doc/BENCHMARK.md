@@ -57,7 +57,7 @@ The runner also prepares a separate `Benchmark/listing-v1-1000` folder containin
 
 `list` returns the unchanged full-node response and requests exact totals in both REST and gRPC; use it for before/after mapping comparisons. `list-no-count` is a separate gRPC-only workload: it keeps full node entries and `hasMoreItems`, skips exact counting and returns `totalItems=-1`. It is not presented as an equivalent REST comparison. An older server can ignore the new optional count flag, so use a rebuilt platform for this profile.
 
-The Java client exposes `list(parent, skipCount, maxItems, false)` to skip counts. The existing three-argument overload leaves the wire option absent and retains exact totals. The platform reuses type/properties from the secured `FileInfo` and caches grants and denials only within one page transaction attempt. It still resolves each actual primary parent, including secondary-association cases. There is no cache shared between users, calls or transaction retries.
+The Java client exposes `list(parent, skipCount, maxItems, false)` to skip counts. The existing three-argument overload leaves the wire option absent and retains exact totals. The platform reuses type/properties from the secured `FileInfo` and caches grants and denials only within one page transaction attempt. When parent_ref is selected (including the benchmark * profile), it resolves each actual primary parent, including secondary-association cases. There is no cache shared between users, calls or transaction retries.
 
 Pages are separate reads ordered by name. Concurrent creates, deletes or renames can shift offsets, causing omissions or repeated entries across pages; this API does not provide a repository snapshot. Keep fixtures unchanged during measurements. Stable traversal requires quiesced mutations or an application-level snapshot; restarting alone does not provide snapshot isolation.
 
@@ -168,7 +168,7 @@ With four concurrent downloads, median gRPC throughput changed from 219 to 301 M
 
 Full reports and samples are retained locally under `benchmark-results/production-pool-1-20261129/` and `benchmark-results/production-pool-4-20261129/`; `comparison.md` and `comparison.json` in the latter explicitly compare configurations rather than applying a same-configuration regression gate.
 
-### Full plaintext run, 2026-11-29
+### Latest full plaintext run, 2026-11-29, 10:57 UTC
 
 The latest full run used REST HTTP / gRPC plaintext, four production content channels, concurrency 1/4, warm caches and three repetitions. Authentication and listings used the primary channel only. Downloads used 100 measured requests / 20 warmups per cell, except 100 MiB files with 8 / 4; listings used 100-node exact-count pages from the stable 1,000-document folder. All **3,696 measured requests succeeded**. Raw reports confirm plaintext, expected download byte counts and no errors; Docker cleanup completed with volumes retained.
 
@@ -176,21 +176,23 @@ Values below are medians across repetitions; p95 is the median of per-repetition
 
 | File | Concurrent | REST MiB/s | gRPC MiB/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
 |---|---:|---:|---:|---:|---:|---:|
-| 10 KiB | 1 | 0.69 | 1.24 | 1.81x | 21.03 | 9.20 |
-| 10 KiB | 4 | 2.38 | 2.28 | 0.96x | 27.78 | 38.57 |
-| 1 MiB | 1 | 59.48 | 77.56 | 1.30x | 24.78 | 20.88 |
-| 1 MiB | 4 | 147.68 | 202.34 | 1.37x | 46.55 | 37.61 |
-| 100 MiB | 1 | 170.07 | 320.69 | 1.89x | 612.50 | 441.55 |
-| 100 MiB | 4 | 382.56 | 519.70 | 1.36x | 1135.81 | 842.49 |
+| 10 KiB | 1 | 1.89 | 2.57 | 1.36x | 7.23 | 5.49 |
+| 10 KiB | 4 | 5.15 | 5.85 | 1.14x | 13.94 | 17.98 |
+| 1 MiB | 1 | 157.31 | 195.53 | 1.24x | 10.42 | 7.97 |
+| 1 MiB | 4 | 385.30 | 430.75 | 1.12x | 15.45 | 17.05 |
+| 100 MiB | 1 | 519.22 | 768.36 | 1.48x | 220.84 | 142.48 |
+| 100 MiB | 4 | 1014.40 | 1113.16 | 1.10x | 485.07 | 378.88 |
 
 | Exact-count listing | REST nodes/s | gRPC nodes/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
 |---|---:|---:|---:|---:|---:|
-| Concurrency 1 | 213.41 | 281.06 | 1.32x | 538.81 | 399.26 |
-| Concurrency 4 | 1508.25 | 1983.23 | 1.31x | 352.69 | 258.46 |
+| Concurrency 1 | 710.05 | 886.87 | 1.25x | 155.45 | 126.03 |
+| Concurrency 4 | 1629.85 | 1956.54 | 1.20x | 305.65 | 254.58 |
 
-gRPC led both listing profiles and five of six download profiles. Small concurrent downloads remained slightly slower than REST and had a higher p95. These results describe this run, not a universal protocol advantage. There is no paired TLS/plaintext or one/four-channel plaintext experiment here, so the results cannot isolate TLS overhead or pool benefit. Historical TLS runs remain separate measurements; use identical transport and workload settings for regression comparisons. Follow up with repeated plaintext runs, small-request CPU/allocation profiling and representative mixed/WAN workloads before changing defaults.
+gRPC led throughput in all eight profiles, but its p95 was higher for concurrent 10 KiB and 1 MiB downloads. Higher throughput does not imply better tail latency. These results describe this run, not a universal protocol advantage. There is no paired TLS/plaintext or one/four-channel plaintext experiment here, so the results cannot isolate TLS overhead or pool benefit. Historical TLS runs remain separate measurements; use identical transport and workload settings for regression comparisons.
 
-Artifacts are retained locally under ignored `benchmark-results/2026-11-29T10-10-01.729505757Z/` (`report.md`, `summary.json`, per-scenario reports/samples and Docker logs). The harness recorded Java `25.0.5.1`, client revision `46b2d737847c339a02afaf2c71ed76c4d4e73b2c` and a dirty working tree, so the revision alone does not identify the complete measured source state.
+The immediately preceding 10:32 UTC run used matching recorded settings and corpus fingerprints. Concurrent listing throughput fell from 2104.63 to 1629.85 nodes/s for REST (-22.6%) and from 2533.27 to 1956.54 for gRPC (-22.8%), with higher p95 for both. Single-worker listing throughput was almost unchanged for REST and rose 3.0% for gRPC. The similar concurrent decline in both protocols warrants an idle-host rerun and server profiling before attributing it to the mapper; no automated regression comparison was recorded. This run measures full-response listings, not the new default projection: the current harness explicitly requests * to preserve the existing workload. Selective-response gains remain unmeasured.
+
+Latest artifacts are retained locally under ignored `benchmark-results/2026-11-29T10-57-29.244817468Z/` (`report.md`, `summary.json`, per-scenario reports/samples and Docker logs); the preceding run is `benchmark-results/2026-11-29T10-32-00.302761333Z/`. Both recorded Java `25.0.5.1` and client revision `a79271b66ae9227180b7f925468fc4fd5fef7bd0`; the latest working tree was dirty and the preceding one clean, so the revision alone does not identify the complete measured source state. The earlier 10:10 UTC plaintext report remains under `benchmark-results/2026-11-29T10-10-01.729505757Z/` as a historical measurement. Follow up with repeated plaintext runs, small-request CPU/allocation profiling and representative mixed/WAN workloads before changing defaults.
 
 ## Workloads and comparability
 
@@ -205,7 +207,29 @@ The runner authenticates both protocols outside measurements, reuses tickets/con
 
 When both protocols are selected, preflight checks compare node IDs, names, types and non-system aspects, ordered folder page identities, and complete binary SHA-256/size fingerprints. Preflight aborts on mismatches. Binary hashing occurs only in preflight; timed downloads stream without retaining entire files or hashing them. No content or credentials are written to results. Keep the corpus unchanged during the run; there is no repository snapshot or per-request integrity hash.
 
-The response profiles perform comparable full-node operations, but are not byte-identical: REST excludes some system metadata and exposes some fields differently, while gRPC currently always maps a complete snapshot. Preflight does not claim that every property has an equivalent representation. REST and gRPC may also differ in repository-side ancillary work, such as download activity recording. This is a service-stack baseline, not proof that one wire format alone is faster. Selective responses can later be measured as a separate profile.
+The existing benchmark profiles perform comparable full-node operations, but are not byte-identical: REST excludes some system metadata and exposes some fields differently. The harness explicitly sends the gRPC fields mask * to retain complete snapshots, independent of the new server default. Preflight does not claim that every property has an equivalent representation. REST and gRPC may also differ in repository-side ancillary work, such as download activity recording. This is a service-stack baseline, not proof that one wire format alone is faster. Selective responses must be measured as a separate profile; the full-response baseline is unchanged.
+
+### Selecting listing and search response fields
+
+`ListChildrenRequest.fields` and `SearchRequest.fields` accept a `google.protobuf.FieldMask` relative to each returned `Node`. Supported paths are `node_ref`, `name`, `type`, `aspects`, `properties` and `parent_ref`. The server always includes `node_ref`. An absent mask returns **name, type and properties**, an explicit empty mask returns references only, and a single `*` explicitly requests the complete node. Individual property keys, nested paths and other unknown paths return `INVALID_ARGUMENT`. Omitted fields contain their Protobuf defaults; the response is a projection, not evidence that those values are absent in the repository.
+
+```java
+val fields = FieldMask.newBuilder().addPaths("name").addPaths("type").build();
+val page = files.list(parentRef, 0, 100, true, fields);
+val matches = search.query("TYPE:cm:content", "afts", 0, 100, List.of(), fields);
+
+// Request all snapshot fields explicitly.
+val all = FieldMask.newBuilder().addPaths("*").build();
+val fullPage = files.list(parentRef, 0, 100, true, all);
+val fullMatches = search.query("TYPE:cm:content", "afts", 0, 100, List.of(), all);
+val fullNode = nodes.getNode(page.getEntries(0).getNodeRef());
+```
+
+Here `FieldMask` is `com.google.protobuf.FieldMask`; `files`, `search` and `nodes` are the corresponding shared Java service clients. No selection changes content-download behavior. Full node snapshots contain content metadata, not document bytes; use `ContentServiceClient.downloadContent` for the binary content.
+
+Field selection is a transport extension to Alfresco operations. It skips omitted mapper work and property serialization, preserving secured listing/search, pagination, count selection and parent permission filtering. Name-only search reads `cm:name` without mapping all properties. FileInfo-backed listings still use Alfresco's normal listing operation, which may fetch metadata internally even when omitted from the response. Clients omitting fields receive the new name/type/properties default, including older clients. Older servers ignore the new fields and return full nodes. Consumers needing aspects or parent_ref must request them or * explicitly when upgrading. Selection is not an authorization mechanism. Neither * nor getNode includes ACLs; a separate PermissionService adapter is tracked in doc/TODO.md. There is no new RPC or service registration; existing List/Query dispatch carries the added request fields.
+
+The automated benchmark explicitly selects * for full-response listings. Projected listing/search throughput, allocation and SQL measurements remain follow-up work; the historical tables above describe full snapshots.
 
 `text` is deliberately gRPC-only: the public REST original-content endpoint is not equivalent to synchronous text extraction. A rendition download must not be presented as the same workload without accounting for rendition creation and reuse. Its latency and byte throughput describe a whole extracted document, not a single slice; gRPC context deadlines cover the entire document operation.
 

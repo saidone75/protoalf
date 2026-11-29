@@ -16,6 +16,7 @@ Work in progress.
 The shared contract is in [`proto/protoalf/v1/alfresco.proto`](proto/protoalf/v1/alfresco.proto).
 API details are in the [Javadoc](https://saidone75.github.io/protoalf/javadoc/).
 Folder listings can skip exact totals; existing calls keep exact counting by default.
+Listings and searches return name, type and properties by default; use a `*` field mask or `NodeServiceClient.getNode` for complete snapshots.
 
 ## Build and run
 

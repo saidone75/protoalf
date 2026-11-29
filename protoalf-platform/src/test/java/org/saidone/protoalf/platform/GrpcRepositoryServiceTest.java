@@ -1,5 +1,7 @@
 package org.saidone.protoalf.platform;
 
+import com.google.protobuf.FieldMask;
+
 import com.google.protobuf.ByteString;
 import io.grpc.*;
 import io.grpc.stub.StreamObserver;
@@ -212,6 +214,77 @@ class GrpcRepositoryServiceTest {
     }
 
     @Test
+    void projectedSearchKeepsPagingAndDeletedNodeFilteringWithoutMappingFullNodes() {
+        val services = repository(mock(NodeLocatorService.class));
+        val searchService = mock(SearchService.class);
+        val results = mock(ResultSet.class);
+        val live = new NodeRef("workspace://SpacesStore/live");
+        val deleted = new NodeRef("workspace://SpacesStore/deleted");
+        when(services.getSearchService()).thenReturn(searchService);
+        when(searchService.query(any(SearchParameters.class))).thenReturn(results);
+        when(results.getNodeRefs()).thenReturn(List.of(live, deleted));
+        when(results.hasMore()).thenReturn(true);
+        when(results.getNumberFound()).thenReturn(42L);
+        when(services.getNodeService().exists(deleted)).thenReturn(false);
+        when(services.getNodeService().getProperties(live)).thenReturn(Map.of(ContentModel.PROP_NAME, "live.txt", ContentModel.PROP_TITLE, "Title"));
+        when(services.getNodeService().getAspects(live)).thenReturn(Set.of(ContentModel.ASPECT_TITLED));
+        val result = search(services, SearchRequest.newBuilder().setQuery("x").setFields(FieldMask.getDefaultInstance()).build());
+        assertNull(result.error);
+        assertEquals(List.of(Node.newBuilder().setNodeRef(live.toString()).build()), result.value.getEntriesList());
+        assertEquals(42, result.value.getTotalItems());
+        assertTrue(result.value.getHasMoreItems());
+        verify(services.getNodeService(), never()).getProperties(any());
+        verify(services.getNodeService(), never()).getType(any());
+        verify(services.getNodeService(), never()).getAspects(any());
+        verify(results).close();
+        val full = getNode(services, live.toString());
+        assertNull(full.error);
+        assertEquals("live.txt", full.value.getName());
+        assertEquals(ContentModel.TYPE_FOLDER.toString(), full.value.getType());
+        assertEquals(2, full.value.getPropertiesCount());
+        assertEquals(List.of(ContentModel.ASPECT_TITLED.toString()), full.value.getAspectsList());
+    }
+
+    @Test
+    void invalidProjectionIsRejectedBeforeSearchOrListing() {
+        val services = repository(mock(NodeLocatorService.class));
+        val fields = FieldMask.newBuilder().addPaths("properties.cm:name").build();
+        val search = search(services, SearchRequest.newBuilder().setQuery("x").setFields(fields).build());
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(search.error).getCode());
+        val listing = new Result<ListChildrenResponse>();
+        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).setFields(fields).build(), listing));
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(listing.error).getCode());
+        verify(services, never()).getSearchService();
+        verify(services, never()).getFileFolderService();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void projectedListingKeepsSecuredListingAndCountSelectionIndependent() {
+        val services = repository(mock(NodeLocatorService.class));
+        val files = mock(FileFolderService.class);
+        val page = mock(PagingResults.class);
+        val file = mock(FileInfo.class);
+        when(services.getFileFolderService()).thenReturn(files);
+        when(files.list(any(NodeRef.class), eq(true), eq(true), isNull(), isNull(), anyList(), any(PagingRequest.class))).thenReturn(page);
+        when(page.getPage()).thenReturn(List.of(file));
+        when(page.hasMoreItems()).thenReturn(true);
+        when(file.getNodeRef()).thenReturn(COMPANY_HOME);
+        when(file.getType()).thenReturn(ContentModel.TYPE_FOLDER);
+        when(file.getProperties()).thenReturn(Map.of(ContentModel.PROP_NAME, "folder"));
+        val result = new Result<ListChildrenResponse>();
+        val fields = FieldMask.newBuilder().addPaths("name").addPaths("type").build();
+        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).setCountTotal(false).setFields(fields).build(), result));
+        assertNull(result.error);
+        assertEquals(Node.newBuilder().setNodeRef(COMPANY_HOME.toString()).setName("folder").setType(ContentModel.TYPE_FOLDER.toString()).build(), result.value.getEntries(0));
+        assertTrue(result.value.getHasMoreItems());
+        assertEquals(-1, result.value.getTotalItems());
+        verify(page, never()).getTotalResultCount();
+        verify(services.getNodeService(), never()).getAspects(any());
+        verify(services.getNodeService(), never()).getPrimaryParent(any());
+    }
+
+    @Test
     void searchRunsTheQueryAndSkipsNodesDeletedSinceIndexing() {
         val services = repository(mock(NodeLocatorService.class));
         val searchService = mock(SearchService.class);
@@ -405,7 +478,7 @@ class GrpcRepositoryServiceTest {
             return work.execute();
         });
         val result = new Result<ListChildrenResponse>();
-        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).build(), result));
+        Context.current().withValue(TicketInterceptor.USER, "reader").run(() -> new GrpcFileFolderService(services).list(ListChildrenRequest.newBuilder().setNodeRef(COMPANY_HOME.toString()).setFields(FieldMask.newBuilder().addPaths("*")).build(), result));
         assertNull(result.error);
         assertTrue(result.complete);
         assertEquals(COMPANY_HOME.toString(), result.value.getEntries(0).getParentRef());

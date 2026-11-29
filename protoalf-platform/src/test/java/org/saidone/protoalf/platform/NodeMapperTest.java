@@ -1,5 +1,7 @@
 package org.saidone.protoalf.platform;
 
+import com.google.protobuf.FieldMask;
+
 import lombok.val;
 import org.alfresco.model.ContentModel;
 import org.alfresco.repo.security.authentication.AuthenticationUtil;
@@ -59,6 +61,97 @@ class NodeMapperTest {
     @AfterEach
     void clearAuthentication() {
         AuthenticationUtil.clearCurrentSecurityContext();
+    }
+
+    @Test
+    void identityOnlyDoesNotReadNodeMetadataOrParentPermissions() {
+        val fields = NodeFields.from(FieldMask.getDefaultInstance());
+        assertEquals(FIRST.toString(), mapper.map(FIRST, fields).getNodeRef());
+        val file = file(FIRST, PARENT, Map.of());
+        val result = mapper.listing(fields).map(file);
+        assertEquals(mapper.map(FIRST, fields), result);
+        verifyNoInteractions(nodes, permissions);
+        verify(file, never()).getProperties();
+        verify(file, never()).getType();
+    }
+
+    @Test
+    void searchNameAndTypeAvoidFullPropertiesAspectsAndParents() {
+        when(nodes.getType(FIRST)).thenReturn(ContentModel.TYPE_CONTENT);
+        when(nodes.getProperty(FIRST, ContentModel.PROP_NAME)).thenReturn("file.txt");
+        val fields = NodeFields.from(FieldMask.newBuilder().addPaths("name").addPaths("type").build());
+        val node = mapper.map(FIRST, fields);
+        assertEquals("file.txt", node.getName());
+        assertEquals(ContentModel.TYPE_CONTENT.toString(), node.getType());
+        assertEquals("", node.getParentRef());
+        assertEquals(0, node.getPropertiesCount());
+        assertEquals(0, node.getAspectsCount());
+        verify(nodes, never()).getProperties(any());
+        verify(nodes, never()).getAspects(any());
+        verify(nodes, never()).getPrimaryParent(any());
+        verifyNoInteractions(permissions);
+    }
+
+    @Test
+    void listingNameAndTypeReuseFileInfoWithoutNodeLookups() {
+        val file = file(FIRST, PARENT, Map.of(ContentModel.PROP_NAME, "file.txt"));
+        val fields = NodeFields.from(FieldMask.newBuilder().addPaths("name").addPaths("type").build());
+        val node = mapper.listing(fields).map(file);
+        assertEquals("file.txt", node.getName());
+        assertEquals(ContentModel.TYPE_CONTENT.toString(), node.getType());
+        assertEquals(0, node.getPropertiesCount());
+        verifyNoInteractions(nodes, permissions);
+    }
+
+    @Test
+    void propertiesSelectionDoesNotPopulateNameOrExposeContentStoreUrls() {
+        when(nodes.getProperties(FIRST)).thenReturn(Map.of(ContentModel.PROP_NAME, "private-name",
+                ContentModel.PROP_CONTENT, new ContentData("store://private", "text/plain", 42, "UTF-8")));
+        val node = mapper.map(FIRST, NodeFields.from(FieldMask.newBuilder().addPaths("properties").build()));
+        assertEquals(2, node.getPropertiesCount());
+        assertEquals("", node.getName());
+        assertFalse(node.toString().contains("store://private"));
+        verify(nodes, never()).getType(any());
+        verify(nodes, never()).getPrimaryParent(any());
+    }
+
+    @Test
+    void explicitFullSelectionMatchesLegacySnapshotsAndParentPermissions() {
+        val properties = Map.<QName, Serializable>of(ContentModel.PROP_NAME, "file.txt");
+        val file = file(FIRST, PARENT, properties);
+        when(nodes.getType(FIRST)).thenReturn(ContentModel.TYPE_CONTENT);
+        when(nodes.getProperties(FIRST)).thenReturn(properties);
+        val full = mapper.map(FIRST);
+        assertEquals(full, mapper.map(FIRST, NodeFields.from(FieldMask.newBuilder().addPaths("*").build())));
+        assertEquals(full, mapper.listing(NodeFields.FULL).map(file));
+        when(permissions.hasPermission(PARENT, PermissionService.READ_PROPERTIES)).thenReturn(AccessStatus.DENIED);
+        assertEquals("", mapper.map(FIRST, NodeFields.from(FieldMask.newBuilder().addPaths("parent_ref").build())).getParentRef());
+    }
+
+    @Test
+    void absentMaskIncludesNameTypeAndPropertiesWithoutAspectsOrParentLookups() {
+        val properties = Map.<QName, Serializable>of(ContentModel.PROP_NAME, "file.txt", ContentModel.PROP_TITLE, "Title");
+        val file = file(FIRST, PARENT, properties);
+        when(nodes.getType(FIRST)).thenReturn(ContentModel.TYPE_CONTENT);
+        when(nodes.getProperties(FIRST)).thenReturn(properties);
+        val selected = mapper.map(FIRST, NodeFields.from(null));
+        assertEquals(FIRST.toString(), selected.getNodeRef());
+        assertEquals("file.txt", selected.getName());
+        assertEquals(ContentModel.TYPE_CONTENT.toString(), selected.getType());
+        assertEquals(2, selected.getPropertiesCount());
+        assertEquals("", selected.getParentRef());
+        assertEquals(0, selected.getAspectsCount());
+        assertEquals(selected, mapper.listing(NodeFields.from(null)).map(file));
+        verify(nodes, never()).getAspects(any());
+        verify(nodes, never()).getPrimaryParent(any());
+        verifyNoInteractions(permissions);
+    }
+
+    @Test
+    void unsupportedFieldPathsAreRejected() {
+        for (val path : List.of("unknown", "properties.cm:name", "parentRef", ""))
+            assertThrows(IllegalArgumentException.class, () -> NodeFields.from(FieldMask.newBuilder().addPaths(path).build()));
+        assertThrows(IllegalArgumentException.class, () -> NodeFields.from(FieldMask.newBuilder().addPaths("*").addPaths("name").build()));
     }
 
     @Test

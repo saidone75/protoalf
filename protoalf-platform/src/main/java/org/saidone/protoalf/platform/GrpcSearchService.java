@@ -82,13 +82,16 @@ public final class GrpcSearchService extends SearchServiceGrpc.SearchServiceImpl
      * <p>AFTS accepts up to ten ordered property/relevance sort fields. CMIS queries must use {@code ORDER BY}
      * instead. Invalid queries or sort fields yield {@code INVALID_ARGUMENT}. Indexed nodes that no longer
      * exist are omitted without recomputing the search engine's total count.
+     * An absent fields mask selects name, type and properties; a single * returns complete nodes. An empty mask selects references
+     * only. Selection skips omitted metadata reads without changing the secured query or result ordering.
      *
-     * @param request query text, language, pagination and optional ordered AFTS sort fields
+     * @param request query text, language, pagination, optional ordered AFTS sort fields and Node field mask
      * @param observer receives one result page with matching node snapshots, total count and continuation flag,
      *     or a gRPC error
      */
     @Override public void query(SearchRequest request, StreamObserver<SearchResponse> observer) {
         support.execute(observer, () -> {
+            val fields = NodeFields.from(request.hasFields() ? request.getFields() : null);
             val query = request.getQuery();
             if (query.isBlank() || query.length() > MAX_QUERY_LENGTH)
                 throw new IllegalArgumentException(String.format("query must be 1..%d characters", MAX_QUERY_LENGTH));
@@ -115,7 +118,7 @@ public final class GrpcSearchService extends SearchServiceGrpc.SearchServiceImpl
                 val response = SearchResponse.newBuilder().setHasMoreItems(results.hasMore()).setTotalItems(results.getNumberFound());
                 // The index can lag behind the repository: skip nodes deleted since they were indexed.
                 for (val ref : results.getNodeRefs()) if (services.getNodeService().exists(ref))
-                    response.addEntries(mapper.map(ref));
+                    response.addEntries(mapper.map(ref, fields));
                 return response.build();
             } finally {
                 results.close();
