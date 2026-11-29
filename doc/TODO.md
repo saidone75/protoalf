@@ -70,6 +70,12 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     Implement GrpcPermissionService and the matching PermissionServiceClient, following Alfresco service boundaries and operation names. Support reading explicit permissions (authority, permission and allow/deny), inheritance settings and effective permission checks, preserving repository authorization and caller identity. Define Protobuf DTOs and update service registration, shared client, tests and documentation together. Node field selection, including *, does not expose ACLs; keep permission operations separate from node snapshots. Define any permission mutation operations explicitly and test inherited permissions, denied access and group authorities.
 
+11. **Implement Alfresco Java REST SDK compatibility adapters.**
+
+    Source: `protoalf-sdk-adapter` (empty Maven module).
+
+    Target alfresco-acs-java-rest-api-spring-boot-starter 7.x, implementing the original NodesApi, SearchApi and other SDK interfaces over protoalf-client. Pin an exact SDK version and reuse its interfaces and DTOs rather than copying them. Preserve signatures, arguments, ResponseEntity results, exception behavior, defaults, include/fields selection, pagination and content-stream semantics. Provide Spring configuration selecting REST or gRPC beans without conflicting Feign registrations. Extend platform RPC coverage where necessary and add contract tests against the SDK: matching signatures with unsupported operations is not full interchangeability. Keep the existing gRPC client and its streaming/bulk extensions independently usable. No implementation or SDK dependencies have been added yet.
+
 ## Performance optimization
 
 Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and reduce latency compared with equivalent REST operations. These priorities come from static code inspection; expected benefits must be validated on a live ACS instance. Preserve repository permissions, transaction semantics and bounded resource usage.

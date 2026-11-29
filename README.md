@@ -10,6 +10,7 @@ Work in progress.
 
 - `protoalf-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
 - `protoalf-client`: one Java client per repository service, sharing ticket authentication and streaming support.
+- `protoalf-sdk-adapter`: empty module reserved for Alfresco Java REST SDK compatibility.
 - `protoalf-mcp`: Spring AI MCP server using the gRPC client.
 - `protoalf-examples`: Spring Boot example application using the Java client.
 
