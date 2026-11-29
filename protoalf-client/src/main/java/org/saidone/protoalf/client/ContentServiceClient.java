@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString;
 import io.grpc.*;
 import io.grpc.stub.ClientCallStreamObserver;
 import io.grpc.stub.ClientResponseObserver;
+import io.grpc.stub.ClientCalls;
 import lombok.val;
 import org.saidone.protoalf.api.*;
 import org.saidone.protoalf.api.ContentServiceGrpc.ContentServiceBlockingStub;
@@ -100,6 +101,18 @@ public class ContentServiceClient {
      * @return the stored content metadata; missing content has zero size
      */
     public ContentInfo downloadContent(String nodeRef, OutputStream out) {
+        val context = Context.current().withCancellation();
+        val previous = context.attach();
+        try {
+            return downloadContentAttempt(nodeRef, out);
+        } finally {
+            context.detach(previous);
+            context.cancel(null);
+        }
+    }
+
+    /** Keeps the existing renewal-before-payload policy within the operation's cancellation scope. */
+    private ContentInfo downloadContentAttempt(String nodeRef, OutputStream out) {
         val request = DownloadContentRequest.newBuilder().setNodeRef(nodeRef).build();
         val written = new AtomicLong();
         val ticket = support.ticket();
@@ -158,7 +171,8 @@ public class ContentServiceClient {
     public Node uploadContent(CreateDocumentHeader header, InputStream data) {
         val ticket = support.ticket();
         val upload = new Upload();
-        val sender = support.authenticated(ContentServiceGrpc.newStub(stub.getChannel()), ticket).uploadContent(upload);
+        val authenticated = support.authenticated(stub, ticket);
+        val sender = ClientCalls.asyncClientStreamingCall(authenticated.getChannel().newCall(ContentServiceGrpc.getUploadContentMethod(), authenticated.getCallOptions()), upload);
         try {
             sender.onNext(UploadContentRequest.newBuilder().setHeader(header).build());
             val buffer = new byte[UPLOAD_CHUNK_SIZE];

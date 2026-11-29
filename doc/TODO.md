@@ -8,13 +8,17 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     The unauthenticated MCP endpoint uses `8090:8090`; the active Java debugger uses `8888:8888`. These mappings do not restrict access to localhost, despite the stack being intended for local development. Bind development ports to `127.0.0.1` and enable the debugger through an explicit profile.
 
-2. **High priority: introduce a configurable channel pool for concurrent content transfers.**
+2. **Follow-up: tune the production content channel pool with representative workloads.**
 
     Sources: `protoalf-client/.../AlfrescoGrpcChannels.java`, `ContentServiceClient.java`, MCP client configuration, and `doc/BENCHMARK.md`.
 
     A live ACS experiment on 2026-11-28 compared one and four reusable gRPC channels with the same SHA-256-verified 100 MiB fixture and unchanged TLS/server settings. With four concurrent downloads, median throughput increased from 773 to 1159 MiB/s (approximately 50%) and median per-repetition p95 fell from 560 to 361 ms. There was no improvement for one concurrent download; all requests succeeded.
 
-    Add a small, bounded, configurable pool for concurrent content transfers, sharing ticket authentication and reusing channels across requests. Define ownership, routing and shutdown behavior; retain a single-channel option and avoid creating a channel per request. Validate resource limits, cancellation and preservation of call options. Re-run the live benchmark before selecting defaults, including a fresh REST comparison; the experiment does not isolate the underlying connection bottleneck or explain the entire REST/gRPC gap. The benchmark already supports `--grpc-channels`; production clients are unchanged.
+    Implemented: AlfrescoGrpcChannels.createPool creates 1..64 owned reusable channels, routes each content RPC round-robin and pins its stream to the selected channel. Authentication and metadata borrow the primary channel; clients share one ticket provider. MCP exposes alfresco.grpc.content-channels (Docker: MCP_GRPC_CONTENT_CHANNELS), defaulting to one channel. Shutdown uses one bounded grace budget and then cancels remaining calls; partial construction failures close allocated channels. Unit tests cover concurrent distribution, shared authentication, call options/interceptors, cancellation, shutdown and Spring lifecycle. Uploads now retain the configured stub's credentials, compression and custom options instead of constructing an unrelated async stub.
+
+    Both benchmark runners now exercise the production pool for content calls and record its size; metadata stays on the primary channel. Production validation on 2026-11-29 covered 10 KiB, 1 MiB and 100 MiB downloads, concurrency 1/4 and three repetitions per profile: all 4,992 measured requests succeeded with expected byte counts. At concurrency 4, four channels increased median gRPC throughput from 219 to 301 MiB/s for 1 MiB files and from 533 to 685 MiB/s for 100 MiB files; single-download and small-file results were mixed. The REST control also varied substantially, so these are exploratory results. Reports are retained under ignored benchmark-results/production-pool-{1,4}-20261129, with comparison.md in the four-channel directory.
+
+    Keep the single-channel default until representative measurements support changing it. Remaining work: validate realistic WAN, mixed upload/download and slow-client workloads, profile the connection bottleneck and tune deployment-specific channel counts. Neither local experiment isolates that bottleneck or explains the entire REST/gRPC gap.
 
 3. **Reuse extracted text across paged reads.**
 
@@ -28,37 +32,31 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     The current implementation collects every reference in memory and purges them in one transaction. For large trashcans, use a background job with bounded batches, progress reporting, and defined cancellation/retry behavior. Account for concurrent deletions and pagination changes; validate behavior against a live repository.
 
-5. **Preserve configured stub options during uploads.**
-
-    Source: `protoalf-client/.../ContentServiceClient.java`, `uploadContent`.
-
-    Uploads create a new asynchronous stub from `stub.getChannel()`, losing options attached to the original stub, such as compression or per-call credentials. Make unary and streaming call configuration consistent and add regression tests for configured call options.
-
-6. **Add live ACS integration tests to CI.**
+5. **Add live ACS integration tests to CI.**
 
     Sources: `.github/workflows/ci.yml` and module test suites.
 
     Existing coverage primarily uses mocks and in-process gRPC servers. Exercise real permissions, authentication context isolation, rollback, frozen versions, and text transformations. Include the regressions above and validate the packaged/shaded platform module in its actual runtime.
 
-7. **Make protocol compatibility explicit.**
+6. **Make protocol compatibility explicit.**
 
     Source: `proto/protoalf/v1/alfresco.proto`.
 
     Former property field numbers are correctly reserved, but incompatible clients and servers still use `protoalf.v1`. Old property fields can be ignored as unknown fields instead of producing a clear incompatibility error. Define a versioning or compatibility negotiation policy and reject incompatible writes before mutation. Add automated schema compatibility checks and tests with mismatched client/server contracts.
 
-8. **Extract and document property conversion.**
+7. **Extract and document property conversion.**
 
     Sources: `protoalf-platform/.../NodeWriter.java`, `NodeMapper.java`, and the typed property API.
 
     Keep the single typed map and explicit scalar/list distinction, but move conversion and validation into a dedicated component. Document supported Alfresco datatypes and representations that cannot round-trip without information loss, especially multilingual text and additional dictionary types. Test read/write symmetry and explicit rejection of unsupported types.
 
-9. **Exercise listing pagination under concurrent mutations.**
+8. **Exercise listing pagination under concurrent mutations.**
 
     Source: `protoalf-platform/.../GrpcFileFolderService.java`, `list`.
 
     Exact counts are now optional through count_total, with exact counting preserved for existing callers and totalItems=-1 when disabled. Paging offsets, page sizes and continuation are covered by unit tests, and the independent-page semantics are documented. Add live integration cases with concurrent creates, deletes and renames and heterogeneous ACLs to exercise page shifts, omissions and repeated entries across requests; the API does not provide snapshot isolation.
 
-10. **Consolidate startup scripts and escape provisioning JSON correctly.**
+9. **Consolidate startup scripts and escape provisioning JSON correctly.**
 
     Sources: `run.sh`, `run-docker.sh`, their Windows equivalents, and `docker/mcp-user.sh`.
 

@@ -1,10 +1,10 @@
 package org.saidone.protoalf.client.benchmark;
 
 import com.google.protobuf.Struct;
-import io.grpc.ManagedChannel;
 import lombok.val;
 import org.saidone.protoalf.api.Node;
 import org.saidone.protoalf.client.AlfrescoGrpcChannels;
+import org.saidone.protoalf.client.AlfrescoGrpcChannelPool;
 import org.saidone.protoalf.client.AuthenticationServiceClient;
 import org.saidone.protoalf.client.ContentServiceClient;
 import org.saidone.protoalf.client.DictionaryServiceClient;
@@ -125,10 +125,7 @@ public final class RepositoryBenchmark {
                 Map.entry("pageSize", config.pageSize), Map.entry("textChunkBytes", config.textChunk),
                 Map.entry("timeoutSeconds", config.timeout.toSeconds())));
         report.put("runs", runs);
-        var channels = new ArrayList<ManagedChannel>();
-        var nodeClients = new ArrayList<NodeServiceClient>();
-        var fileClients = new ArrayList<FileFolderServiceClient>();
-        var contentClients = new ArrayList<ContentServiceClient>();
+        AlfrescoGrpcChannelPool pool = null;
         var deadlines = new java.util.concurrent.ScheduledThreadPoolExecutor(1, task -> {
             var thread = new Thread(task, "benchmark-deadline"); thread.setDaemon(true); return thread;
         });
@@ -138,19 +135,13 @@ public final class RepositoryBenchmark {
             if (config.protocols.contains("grpc")) {
                 if (config.warmup < config.grpcChannels || config.requests < config.grpcChannels)
                     throw new IllegalArgumentException("Warmup and requests must cover every gRPC channel");
-                for (int index = 0; index < config.grpcChannels; index++)
-                    channels.add(AlfrescoGrpcChannels.create(config.host, config.port, config.ca, config.authority));
+                pool = AlfrescoGrpcChannels.createPool(config.host, config.port, config.ca, config.authority, config.grpcChannels);
             }
-            var channel = channels.isEmpty() ? null : channels.get(0);
-            var tickets = channel == null ? null : new AuthenticationServiceClient(channel, config.username, config.password, config.timeout);
-            for (var item : channels) {
-                nodeClients.add(new NodeServiceClient(item, tickets, config.timeout));
-                fileClients.add(new FileFolderServiceClient(item, tickets, config.timeout));
-                contentClients.add(new ContentServiceClient(item, tickets, config.timeout));
-            }
-            var nodes = nodeClients.isEmpty() ? null : nodeClients.get(0);
-            var files = fileClients.isEmpty() ? null : fileClients.get(0);
-            var content = contentClients.isEmpty() ? null : contentClients.get(0);
+            val channel = pool == null ? null : pool.primary();
+            val tickets = channel == null ? null : new AuthenticationServiceClient(channel, config.username, config.password, config.timeout);
+            val nodes = channel == null ? null : new NodeServiceClient(channel, tickets, config.timeout);
+            val files = channel == null ? null : new FileFolderServiceClient(channel, tickets, config.timeout);
+            val content = pool == null ? null : new ContentServiceClient(pool, tickets, config.timeout);
             var prefixes = new HashMap<String, String>();
             if (config.protocols.contains("grpc")) {
                 tickets.ticket();
@@ -196,28 +187,27 @@ public final class RepositoryBenchmark {
                         if ((scenario.equals("text") || scenario.equals("list-no-count")) && protocol.equals("rest")) continue;
                         BenchmarkRunner.Operation operation = index -> {
                             String id = config.nodes.isEmpty() ? "" : config.nodes.get(index % config.nodes.size());
-                            int connection = channels.isEmpty() ? 0 : index % channels.size();
                             return switch (scenario) {
                                 case "node" -> {
-                                    if (protocol.equals("rest")) rest.node(id); else nodeClients.get(connection).getNode(id);
+                                    if (protocol.equals("rest")) rest.node(id); else nodes.getNode(id);
                                     yield new BenchmarkRunner.Work(1, 0);
                                 }
                                 case "list", "list-no-count" -> {
                                     if (protocol.equals("rest"))
                                         yield new BenchmarkRunner.Work(BenchmarkJson.field(rest.list(config.folder, config.pageSize), "entries").getListValue().getValuesCount(), 0);
-                                    val page = scenario.equals("list-no-count") ? fileClients.get(connection).list(config.folder, 0, config.pageSize, false) : fileClients.get(connection).list(config.folder, 0, config.pageSize);
+                                    val page = scenario.equals("list-no-count") ? files.list(config.folder, 0, config.pageSize, false) : files.list(config.folder, 0, config.pageSize);
                                     if (scenario.equals("list-no-count") && page.getTotalItems() != -1)
                                         throw new IllegalStateException("Platform did not disable exact counting");
                                     yield new BenchmarkRunner.Work(page.getEntriesCount(), 0);
                                 }
                                 case "download" -> {
                                     var sink = new Sink(false);
-                                    if (protocol.equals("rest")) rest.download(id, sink); else contentClients.get(connection).downloadContent(id, sink);
+                                    if (protocol.equals("rest")) rest.download(id, sink); else content.downloadContent(id, sink);
                                     yield new BenchmarkRunner.Work(1, sink.count);
                                 }
                                 case "text" -> {
                                     try (var context = io.grpc.Context.current().withDeadlineAfter(config.timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS, deadlines)) {
-                                        yield context.call(() -> text(contentClients.get(connection), id, config.textChunk, config.timeout));
+                                        yield context.call(() -> text(content, id, config.textChunk, config.timeout));
                                     }
                                 }
                                 default -> throw new IllegalStateException();
@@ -228,7 +218,8 @@ public final class RepositoryBenchmark {
                         var measured = BenchmarkRunner.run(concurrency, config.requests, operation);
                         var summary = new TreeMap<String, Object>(measured.summary());
                         summary.put("scenario", scenario); summary.put("protocol", protocol);
-                        summary.put("grpcChannels", protocol.equals("grpc") ? config.grpcChannels : 0);
+                        val contentOperation = scenario.equals("download") || scenario.equals("text");
+                        summary.put("grpcChannels", protocol.equals("grpc") ? (contentOperation ? config.grpcChannels : 1) : 0);
                         summary.put("concurrency", concurrency); summary.put("repetition", repetition);
                         summary.put("latencyScope", scenario.equals("text") ? "whole document, all text pages" : "whole operation, including body consumption");
                         runs.add(summary);
@@ -253,8 +244,8 @@ public final class RepositoryBenchmark {
             deadlines.shutdownNow();
             report.put("finished", Instant.now().toString());
             Files.writeString(config.output.resolve("report.json"), BenchmarkJson.print(report));
-            channels.forEach(ManagedChannel::shutdownNow);
-            for (var channel : channels) channel.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+            if (pool != null)
+                pool.close();
         }
     }
 

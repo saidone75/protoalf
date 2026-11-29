@@ -1,6 +1,12 @@
 package org.saidone.protoalf.mcp;
 
 import org.junit.jupiter.api.Test;
+import io.grpc.CallOptions;
+import io.grpc.ManagedChannel;
+import io.grpc.StatusRuntimeException;
+import lombok.val;
+import org.saidone.protoalf.api.ContentServiceGrpc;
+import org.saidone.protoalf.client.AlfrescoGrpcChannelPool;
 import org.saidone.protoalf.client.AuthenticationServiceClient;
 import org.saidone.protoalf.client.ContentServiceClient;
 import org.saidone.protoalf.client.DictionaryServiceClient;
@@ -16,7 +22,10 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AlfrescoConfigurationTest {
 
@@ -31,6 +40,7 @@ class AlfrescoConfigurationTest {
         new ApplicationContextRunner().withUserConfiguration(TestConfiguration.class).run(context -> {
             assertThat(context).hasNotFailed()
                     .hasSingleBean(AuthenticationServiceClient.class)
+                    .hasSingleBean(AlfrescoGrpcChannelPool.class)
                     .hasSingleBean(TicketProvider.class)
                     .hasSingleBean(NodeServiceClient.class)
                     .hasSingleBean(NodeArchiveServiceClient.class)
@@ -55,6 +65,32 @@ class AlfrescoConfigurationTest {
                             "alfresco_move_node", "alfresco_copy_node",
                             "alfresco_read_content", "alfresco_update_content",
                             "alfresco_search", "alfresco_list_models");
+            assertThat(context.getBean(AlfrescoGrpcChannelPool.class).size()).isEqualTo(1);
         });
+    }
+
+    @Test
+    void configuredPoolSharesItsPrimaryChannelAndIsClosedWithTheContext() {
+        val reference = new AtomicReference<AlfrescoGrpcChannelPool>();
+        new ApplicationContextRunner().withUserConfiguration(TestConfiguration.class)
+                .withPropertyValues("alfresco.grpc.content-channels=4").run(context -> {
+                    assertThat(context).hasNotFailed();
+                    val pool = context.getBean(AlfrescoGrpcChannelPool.class);
+                    assertThat(pool.size()).isEqualTo(4);
+                    assertThat(context.getBean(ManagedChannel.class)).isSameAs(pool.primary());
+                    reference.set(pool);
+                });
+        assertThat(reference.get().primary().isShutdown()).isTrue();
+        assertThatThrownBy(() -> reference.get().newCall(ContentServiceGrpc.getGetReaderMethod(), CallOptions.DEFAULT))
+                .isInstanceOf(StatusRuntimeException.class).hasMessageContaining("UNAVAILABLE");
+    }
+
+    @Test
+    void rejectsUnboundedOrEmptyPoolsDuringStartup() {
+        for (val size : new int[] {0, 65}) {
+            new ApplicationContextRunner().withUserConfiguration(TestConfiguration.class)
+                    .withPropertyValues("alfresco.grpc.content-channels=" + size)
+                    .run(context -> assertThat(context).hasFailed());
+        }
     }
 }

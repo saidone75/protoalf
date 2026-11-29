@@ -144,6 +144,7 @@ services:
       ALFRESCO_GRPC_HOST: acs
       ALFRESCO_GRPC_PORT: 9090
       ALFRESCO_GRPC_TRUST_CERTIFICATE: /grpc-certs/ca.crt
+      ALFRESCO_GRPC_CONTENT_CHANNELS: ${MCP_GRPC_CONTENT_CHANNELS:-1}
     ports:
       - "8090:8090"
     volumes:

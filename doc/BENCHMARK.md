@@ -111,9 +111,33 @@ Repeat with larger text slices (up to `2097152`) to quantify the effect of repea
 
 Run `run.sh --help` for all options. `--requests` and `--warmup` count total operations per protocol/scenario/concurrency/repetition cell, not per worker. Existing result directories must be empty; use a new output directory for each run. Build artifacts and default results remain under ignored `target/` directories.
 
+## Configurable production content channel pool
+
+`AlfrescoGrpcChannels.createPool(host, port, ca, authority, size)` creates an owning pool with 1..64 reusable channels. Its `primary()` channel is borrowed by metadata and authentication clients; `ContentServiceClient` receives the pool itself. All clients share one ticket provider. Each content RPC selects a channel round-robin once, and streaming messages remain on that RPC's channel. The bound controls channel count, not a maximum number of concurrent HTTP/2 streams.
+
+```java
+try (val pool = AlfrescoGrpcChannels.createPool("localhost", 9090, ca, "", 4)) {
+    val tickets = new AuthenticationServiceClient(pool.primary(), user, password, Duration.ofSeconds(30));
+    val contents = new ContentServiceClient(pool, tickets, Duration.ofSeconds(30));
+    contents.downloadContent(nodeRef, destination);
+}
+```
+
+The application owns the pool and must stop callers before closing it. Clients never close borrowed channels or caller streams. `close()` waits up to five seconds total for graceful termination, then cancels remaining calls; `close(Duration.ZERO)` cancels immediately. Interrupts preserve the thread interrupt flag and force shutdown. Partially allocated pools are cleaned up if construction fails. Download failures cancel the remaining stream, downloads retry authentication only before payload is written, and uploads are never replayed. Stub credentials, compression, custom call options and interceptors are preserved on both upload and download paths.
+
+MCP uses `alfresco.grpc.content-channels` / `ALFRESCO_GRPC_CONTENT_CHANNELS`; Docker exposes it as `MCP_GRPC_CONTENT_CHANNELS`. The default stays **1**, preserving a single shared channel without allocating an extra metadata channel. Setting **4** creates four channels total, not four plus a separate primary. The owning Spring bean closes the pool once on context shutdown. Invalid sizes fail startup before channel allocation.
+
+```bash
+MCP_GRPC_CONTENT_CHANNELS=4 ./run-docker.sh build_start
+./run-benchmark.bb --scenarios=download --grpc-channels=1 --output=benchmark-results/content-single
+./run-benchmark.bb --scenarios=download --grpc-channels=4 --output=benchmark-results/content-pool
+```
+
+Channel count is part of regression-run configuration: compare baselines with identical pool settings. To evaluate 1 versus 4, compare the separate reports as an explicit configuration experiment. A new baseline is needed when upgrading older runner report configurations that did not record channel count.
+
 ## Diagnosing shared-channel throughput
 
-The low-level runner accepts `--grpc-channels=1` (default) through `64`. It creates independent, reusable channels and distributes gRPC requests round-robin across them, sharing the same authenticated ticket provider. Warmup and request counts must cover all channels. Channel count is recorded in configuration and per-cell summaries; production clients are unchanged.
+Both runners accept `--grpc-channels=1` (default) through `64` and exercise the production pool for content RPCs. Metadata and authentication stay on its primary channel. Warmup and request counts must cover the content channel count. Configuration records the content pool size; per-cell summaries report one routing channel for metadata operations and the configured pool size for content operations.
 
 To isolate connection sharing, compare `--grpc-channels=1` and `--grpc-channels=4` on the same 100 MiB fixture with `--protocols=grpc --concurrency=1,4`, identical TLS and warmup settings, and separate output directories. Repeat in 1/4/4/1 order to reduce ordering effects. Check established TCP connections while the runner is active, and compare per-repetition throughput and p95 rather than assuming multiple logical channels imply independent connections. The local harness test explicitly verifies four distinct transport connections.
 
@@ -132,7 +156,15 @@ A controlled gRPC-only run used the existing SHA-256-verified 100 MiB fixture, u
 
 Four channels improved concurrent throughput by approximately 50% and reduced p95 by approximately 35%, while providing no benefit for one concurrent download. This supports a bottleneck in the shared-connection path; it does not isolate event-loop CPU, TLS processing or HTTP/2 flow control, nor establish that channels explain the entire earlier REST/gRPC gap. REST was not remeasured in this experiment.
 
-Raw reports, samples, socket counts, startup/shutdown logs and `comparison.json` are retained locally under `benchmark-results/channel-probe-20261128T213004Z/` (ignored by Git). The stack was stopped afterwards and volumes preserved. Only the benchmark supports the experimental channel pool; production channel creation is unchanged.
+Raw reports, samples, socket counts, startup/shutdown logs and `comparison.json` are retained locally under `benchmark-results/channel-probe-20261128T213004Z/` (ignored by Git). The stack was stopped afterwards and volumes preserved. This experiment preceded the production pool described above.
+
+### Production pool validation, 2026-11-29
+
+The production pool was measured with one and four channels, identical SHA-256-verified 10 KiB / 1 MiB / 100 MiB fixtures, concurrency 1/4 and three repetitions. All 4,992 measured requests succeeded and returned the expected byte counts. MCP also started successfully with each corresponding channel configuration. Both runs stopped Docker afterwards and retained volumes.
+
+With four concurrent downloads, median gRPC throughput changed from 219 to 301 MiB/s for 1 MiB files (+37.3%) and from 533 to 685 MiB/s for 100 MiB files (+28.7%); the latter's median per-repetition p95 fell from 781 to 651 ms. Single-download and small-file results were mixed. The unchanged REST control varied substantially (100 MiB concurrent throughput fell from 633 to 387 MiB/s), so these local warm-cache measurements do not establish an optimal default or isolate the pool's contribution. Keep the default at one channel pending representative workload measurements.
+
+Full reports and samples are retained locally under `benchmark-results/production-pool-1-20261129/` and `benchmark-results/production-pool-4-20261129/`; `comparison.md` and `comparison.json` in the latter explicitly compare configurations rather than applying a same-configuration regression gate.
 
 ## Workloads and comparability
 
