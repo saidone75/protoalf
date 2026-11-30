@@ -33,13 +33,13 @@ Create a named baseline, then compare a later revision:
 
 Comparison uses absolute throughput and p95 latency for **each protocol and concurrency**, rather than only their ratio. A throughput drop or p95 increase over the threshold fails the run. Parameters, corpus fingerprints and benchmark user must match; baseline files use this orchestrator's `summary.json` format. No baseline is replaced automatically. Exit codes are **0** for success, **2** for a detected regression, **1** for setup/test/cleanup failures, and **130** for interruption. Existing output directories are rejected.
 
-The selected local baseline is `benchmark-results/2026-11-29T14-33-00.406549931Z/`, available through the fixed local symlink `benchmark-results/baseline-name-properties`. It completed 3,696 measured requests without errors, using plaintext, four content channels, name/properties listings and three repetitions. Download byte counts and successful cleanup were verified. Both paths are ignored by Git; the alias is not automatically advanced to newer runs. To compare subsequent changes with this baseline:
+The selected local baseline is `benchmark-results/2026-11-29T15-39-23.112006741Z/`, available through the fixed local symlink `benchmark-results/baseline-name-properties`. It completed 3,696 measured requests without errors, using plaintext, four content channels, name/properties listings, INFO logging and three repetitions. Download byte counts and successful cleanup were verified. The source revision is `82d3927d574456109835976fc57c872212c975ad`, with a clean working tree. Both paths are ignored by Git; the alias is advanced only on explicit request. The previous 14:33 UTC baseline remains retained at its original path. To compare subsequent changes with the selected baseline:
 
 ```bash
 ./run-benchmark.bb --grpc-channels=4 --baseline=benchmark-results/baseline-name-properties
 ```
 
-Docker platform logging now defaults to `info`, avoiding a DEBUG line for every successful RPC while retaining lifecycle, client-error and server-error logs. Use `PROTOALF_LOG_LEVEL=debug ./run-benchmark.bb ...` to restore detailed RPC diagnostics. The selected baseline's stored stack log confirms per-call DEBUG output; its recorded configuration predates the explicit logging metadata. New reports record `serverLogLevel` outside regression configuration so this logging optimization can be compared with that baseline without changing the requested workload. Treat the log level as an experimental variable, keep it fixed in later comparisons and distinguish removing diagnostic I/O from repository or transport improvements. The baseline remains unchanged; no new live measurements were run for this change.
+Docker platform logging defaults to `info`, avoiding a DEBUG line for every successful RPC while retaining lifecycle, client-error and server-error logs. Use `PROTOALF_LOG_LEVEL=debug ./run-benchmark.bb ...` to restore detailed RPC diagnostics. The old 14:33 UTC baseline used per-call DEBUG output; the selected baseline records `serverLogLevel: info`. This metadata stays outside regression configuration, so keep the level fixed explicitly in later comparisons. The historical runs are not a controlled INFO/DEBUG experiment and do not isolate logging overhead from host variation or other changes.
 
 These are exploratory warm-cache runs, not statistical significance tests. Compare on the same idle host, inspect per-repetition variation and rerun suspected regressions. REST uses HTTP and the automated Docker benchmark uses gRPC plaintext. TLS runs need a separate baseline: transport settings are part of configuration and incompatible baselines are rejected. Metrics are sampled from Docker; SQL/GC profiling and cold-cache orchestration remain separate work.
 
@@ -65,7 +65,7 @@ The runner also prepares a separate `Benchmark/listing-v1-1000` folder containin
 
 `list` now requests **name and properties**, plus the node reference, with exact totals in both REST and gRPC. gRPC explicitly selects `name,properties`; REST uses `include=properties&fields=id,name,properties`, following Alfresco's [field selection semantics](https://github.com/Alfresco/rest-api-explorer/blob/master/src/main/webapp/definitions/alfresco-core.yaml). Type, aspects and parent are not requested. `list-no-count` uses the same projection as a separate gRPC-only workload, skips exact counting and returns `totalItems=-1`. Older servers may ignore field/count selection, so rebuild the platform before measuring this profile.
 
-Both runner reports record `listingFields: ["name", "properties"]`. Create a **new baseline**: the automated runner rejects historical configurations without this selection. The full-node listing results below remain historical measurements and are not direct regression references for this projected workload. The selected 14:33 UTC local baseline above validates this projected workload against live ACS; comparisons with historical full-response results remain inappropriate.
+Both runner reports record `listingFields: ["name", "properties"]`. The selected 15:39 UTC baseline validates this projected workload against live ACS. The automated runner rejects historical configurations without this selection. Earlier full-node listing results remain separate historical measurements and are not direct regression references for the projected workload.
 
 The Java client exposes `list(parent, skipCount, maxItems, false)` to skip counts. The existing three-argument overload leaves the wire option absent and retains exact totals. The platform reuses metadata from secured `FileInfo`. Parent resolution and its request-local permission cache are used only when `parent_ref` or `*` is selected; the new benchmark omits both. There is no cache shared between users, calls or transaction retries.
 
@@ -99,24 +99,24 @@ export BENCH_GRPC_CA=/tmp/protoalf-benchmark-ca.crt
 `BENCH_GRPC_AUTHORITY` optionally overrides the verified TLS hostname. A missing/empty CA selects plaintext, which the platform accepts only on loopback. HTTPS REST endpoints use the JDK trust store. The default stack uses plaintext REST and TLS gRPC: record this difference when interpreting results.
 
 ```bash
-./protoalf-client/src/test/benchmark/run.sh \
+./unrest-client/src/test/benchmark/run.sh \
   --nodes=DOCUMENT_ID_1,DOCUMENT_ID_2 \
   --folder=FOLDER_ID \
   --scenarios=node,list,download \
   --concurrency=1,4,8 \
   --requests=200 --warmup=20 --repetitions=3 \
-  --output=protoalf-client/target/benchmark/baseline-reads
+  --output=unrest-client/target/benchmark/baseline-reads
 ```
 
 Measure the current repeated-extraction path separately, before implementing a cache:
 
 ```bash
-./protoalf-client/src/test/benchmark/run.sh \
+./unrest-client/src/test/benchmark/run.sh \
   --nodes=PDF_DOCUMENT_ID \
   --scenarios=text --protocols=grpc \
   --text-chunk-bytes=100000 \
   --concurrency=1,4 --requests=30 --warmup=5 --repetitions=3 \
-  --output=protoalf-client/target/benchmark/baseline-text
+  --output=unrest-client/target/benchmark/baseline-text
 ```
 
 Repeat with larger text slices (up to `2097152`) to quantify the effect of repeated extraction/RPCs. Keep the corpus, user, ACS settings, chunk sizes and hardware identical for before/after cache comparisons. Plain-text controls help separate extraction work from paging/transport overhead.
@@ -178,31 +178,29 @@ With four concurrent downloads, median gRPC throughput changed from 219 to 301 M
 
 Full reports and samples are retained locally under `benchmark-results/production-pool-1-20261129/` and `benchmark-results/production-pool-4-20261129/`; `comparison.md` and `comparison.json` in the latter explicitly compare configurations rather than applying a same-configuration regression gate.
 
-### Latest full plaintext run, 2026-11-29, 10:57 UTC
+### Selected plaintext baseline, 2026-11-29, 15:39 UTC
 
-The latest full run used REST HTTP / gRPC plaintext, four production content channels, concurrency 1/4, warm caches and three repetitions. Authentication and listings used the primary channel only. Downloads used 100 measured requests / 20 warmups per cell, except 100 MiB files with 8 / 4; listings used 100-node exact-count pages from the stable 1,000-document folder. All **3,696 measured requests succeeded**. Raw reports confirm plaintext, expected download byte counts and no errors; Docker cleanup completed with volumes retained.
+The selected run used REST HTTP / gRPC plaintext, four production content channels, INFO logging, concurrency 1/4, warm caches and three repetitions. Authentication and listings used the primary channel only. Downloads used 100 measured requests / 20 warmups per cell, except 100 MiB files with 8 / 4; listings selected name/properties on 100-node exact-count pages from the stable 1,000-document folder. All **3,696 measured requests succeeded**. Raw reports confirm plaintext, expected download byte counts and no errors; Docker cleanup completed with volumes retained.
 
 Values below are medians across repetitions; p95 is the median of per-repetition p95 values.
 
 | File | Concurrent | REST MiB/s | gRPC MiB/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
 |---|---:|---:|---:|---:|---:|---:|
-| 10 KiB | 1 | 1.89 | 2.57 | 1.36x | 7.23 | 5.49 |
-| 10 KiB | 4 | 5.15 | 5.85 | 1.14x | 13.94 | 17.98 |
-| 1 MiB | 1 | 157.31 | 195.53 | 1.24x | 10.42 | 7.97 |
-| 1 MiB | 4 | 385.30 | 430.75 | 1.12x | 15.45 | 17.05 |
-| 100 MiB | 1 | 519.22 | 768.36 | 1.48x | 220.84 | 142.48 |
-| 100 MiB | 4 | 1014.40 | 1113.16 | 1.10x | 485.07 | 378.88 |
+| 10 KiB | 1 | 1.21 | 2.63 | 2.18x | 15.52 | 4.66 |
+| 10 KiB | 4 | 3.64 | 5.10 | 1.40x | 17.51 | 14.17 |
+| 1 MiB | 1 | 128.38 | 135.31 | 1.05x | 10.82 | 15.29 |
+| 1 MiB | 4 | 123.48 | 181.62 | 1.47x | 78.23 | 39.45 |
+| 100 MiB | 1 | 458.02 | 731.16 | 1.60x | 252.43 | 146.88 |
+| 100 MiB | 4 | 775.28 | 936.56 | 1.21x | 671.33 | 453.56 |
 
-| Exact-count listing | REST nodes/s | gRPC nodes/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
+| Exact-count name/properties listing | REST nodes/s | gRPC nodes/s | gRPC / REST | REST p95 ms | gRPC p95 ms |
 |---|---:|---:|---:|---:|---:|
-| Concurrency 1 | 710.05 | 886.87 | 1.25x | 155.45 | 126.03 |
-| Concurrency 4 | 1629.85 | 1956.54 | 1.20x | 305.65 | 254.58 |
+| Concurrency 1 | 731.79 | 903.16 | 1.23x | 155.88 | 130.85 |
+| Concurrency 4 | 1749.00 | 2093.05 | 1.20x | 270.54 | 217.87 |
 
-gRPC led throughput in all eight profiles, but its p95 was higher for concurrent 10 KiB and 1 MiB downloads. Higher throughput does not imply better tail latency. These results describe this run, not a universal protocol advantage. There is no paired TLS/plaintext or one/four-channel plaintext experiment here, so the results cannot isolate TLS overhead or pool benefit. Historical TLS runs remain separate measurements; use identical transport and workload settings for regression comparisons.
+gRPC led throughput in all eight profiles, but single-worker 1 MiB download p95 was higher than REST (15.29 versus 10.82 ms). Higher throughput does not imply better tail latency. These local warm-cache measurements are the selected regression reference, not a controlled attribution of gains to INFO logging, adaptive buffers, projection or the channel pool. Historical full-response listings and TLS runs remain separate workloads. Repeated runs and representative mixed/WAN profiling are still needed.
 
-The immediately preceding 10:32 UTC run used matching recorded settings and corpus fingerprints. Concurrent listing throughput fell from 2104.63 to 1629.85 nodes/s for REST (-22.6%) and from 2533.27 to 1956.54 for gRPC (-22.8%), with higher p95 for both. Single-worker listing throughput was almost unchanged for REST and rose 3.0% for gRPC. The similar concurrent decline in both protocols warrants an idle-host rerun and server profiling before attributing it to the mapper; no automated regression comparison was recorded. This historical run measures full-response listings, not the new default projection. At the time the harness explicitly requested *; subsequent runs now select name/properties and need a separate baseline. Selective-response gains remain unmeasured.
-
-Latest artifacts are retained locally under ignored `benchmark-results/2026-11-29T10-57-29.244817468Z/` (`report.md`, `summary.json`, per-scenario reports/samples and Docker logs); the preceding run is `benchmark-results/2026-11-29T10-32-00.302761333Z/`. Both recorded Java `25.0.5.1` and client revision `a79271b66ae9227180b7f925468fc4fd5fef7bd0`; the latest working tree was dirty and the preceding one clean, so the revision alone does not identify the complete measured source state. The earlier 10:10 UTC plaintext report remains under `benchmark-results/2026-11-29T10-10-01.729505757Z/` as a historical measurement. Follow up with repeated plaintext runs, small-request CPU/allocation profiling and representative mixed/WAN workloads before changing defaults.
+Artifacts are retained locally under ignored `benchmark-results/2026-11-29T15-39-23.112006741Z/` and the fixed alias `benchmark-results/baseline-name-properties/`. The harness recorded Java `25.0.5.1`, revision `82d3927d574456109835976fc57c872212c975ad`, a clean working tree and `serverLogLevel: info`. The former baseline `benchmark-results/2026-11-29T14-33-00.406549931Z/` is retained unchanged. No upload workload ran: this validates startup with hybrid staging and the read workloads, not upload throughput, staging I/O or real transaction rollback.
 
 ## Workloads and comparability
 

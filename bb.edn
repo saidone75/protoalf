@@ -1,4 +1,4 @@
-{:paths ["protoalf-client/src/test/benchmark"]
+{:paths ["unrest-client/src/test/benchmark"]
  :tasks
  {benchmark {:doc "Build/start Docker, benchmark, report and stop (see --help)"
              :task (do (load-file "run-benchmark.bb")

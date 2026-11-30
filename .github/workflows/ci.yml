@@ -45,12 +45,13 @@ jobs:
       - name: Upload JARs
         uses: actions/upload-artifact@v7
         with:
-          name: protoalf-jars
+          name: unrest-jars
           path: |
-            protoalf-platform/target/protoalf-platform-*.jar
-            protoalf-client/target/protoalf-client-*.jar
-            protoalf-mcp/target/protoalf-mcp.jar
-            protoalf-examples/target/protoalf-examples.jar
+            unrest-platform/target/unrest-platform-*.jar
+            unrest-client/target/unrest-client-*.jar
+            unrest-sdk-adapter/target/unrest-sdk-adapter-*.jar
+            unrest-mcp/target/unrest-mcp.jar
+            unrest-examples/target/unrest-examples.jar
             !**/target/*-tests.jar
           if-no-files-found: error
           retention-days: 7

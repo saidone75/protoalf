@@ -84,10 +84,10 @@ EXIT /B 0
 EXIT /B 0
 :reload_acs
     docker compose -f "%COMPOSE_FILE_PATH%" stop acs
-    call %MVN_EXEC% clean package -pl protoalf-platform
+    call %MVN_EXEC% clean package -pl unrest-platform
     docker compose -f "%COMPOSE_FILE_PATH%" up --build -d acs
 EXIT /B 0
 :reload_mcp
-    call %MVN_EXEC% clean package -pl protoalf-mcp -am
+    call %MVN_EXEC% clean package -pl unrest-mcp -am
     docker compose -f "%COMPOSE_FILE_PATH%" up --build -d mcp
 EXIT /B 0

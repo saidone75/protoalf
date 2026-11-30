@@ -35,7 +35,7 @@ MVN_EXEC=${M2_HOME:+${M2_HOME}/bin/}mvn
 
 build() {
     # Include the shared client; examples are not part of the stack.
-    "$MVN_EXEC" clean package -pl protoalf-platform,protoalf-mcp -am
+    "$MVN_EXEC" clean package -pl unrest-platform,unrest-mcp -am
     "${COMPOSE_CMD[@]}" build acs mcp
 }
 
@@ -61,12 +61,12 @@ case "$COMMAND" in
     tail_all) "${COMPOSE_CMD[@]}" logs --tail=all ;;
     status) "${COMPOSE_CMD[@]}" ps -a ;;
     reload_acs)
-        "$MVN_EXEC" clean package -pl protoalf-platform -am
+        "$MVN_EXEC" clean package -pl unrest-platform -am
         "${COMPOSE_CMD[@]}" up --build -d acs
         tail_logs
         ;;
     reload_mcp)
-        "$MVN_EXEC" clean package -pl protoalf-mcp -am
+        "$MVN_EXEC" clean package -pl unrest-mcp -am
         "${COMPOSE_CMD[@]}" up --build -d mcp
         tail_logs
         ;;

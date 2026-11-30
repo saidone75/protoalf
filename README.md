@@ -1,20 +1,21 @@
-# protoalf
+# UnRest
 
-[![CI](https://github.com/saidone75/protoalf/actions/workflows/ci.yml/badge.svg)](https://github.com/saidone75/protoalf/actions/workflows/ci.yml)
-[![Javadoc](https://github.com/saidone75/protoalf/actions/workflows/publish-javadoc.yml/badge.svg)](https://saidone75.github.io/protoalf/javadoc/)
+[![CI](https://github.com/saidone75/unrest-alfresco/actions/workflows/ci.yml/badge.svg)](https://github.com/saidone75/unrest-alfresco/actions/workflows/ci.yml)
+[![Javadoc](https://github.com/saidone75/unrest-alfresco/actions/workflows/publish-javadoc.yml/badge.svg)](https://saidone75.github.io/unrest-alfresco/javadoc/)
 
-Alfresco repository services over **gRPC**, with a Java client and an **MCP server** for AI applications.
+Alfresco repository services over **gRPC**, with a Java client and an **MCP server**.
 Work in progress.
 
 ## Modules
 
-- `protoalf-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
-- `protoalf-client`: one Java client per repository service, sharing ticket authentication and streaming support.
-- `protoalf-mcp`: Spring AI MCP server using the gRPC client.
-- `protoalf-examples`: Spring Boot example application using the Java client.
+- `unrest-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
+- `unrest-client`: one Java client per repository service, sharing ticket authentication and streaming support.
+- `unrest-sdk-adapter`: empty module reserved for Alfresco Java REST SDK compatibility.
+- `unrest-mcp`: Spring AI MCP server using the gRPC client.
+- `unrest-examples`: Spring Boot example application using the Java client.
 
 The shared contract is in [`proto/protoalf/v1/alfresco.proto`](proto/protoalf/v1/alfresco.proto).
-API details are in the [Javadoc](https://saidone75.github.io/protoalf/javadoc/).
+API details are in the [Javadoc](https://saidone75.github.io/unrest-alfresco/javadoc/).
 Folder listings can skip exact totals; existing calls keep exact counting by default.
 Listings and searches return name, type and properties by default; use a `*` field mask or `NodeServiceClient.getNode` for complete snapshots.
 

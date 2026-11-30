@@ -10,7 +10,7 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
 2. **Follow-up: tune the production content channel pool with representative workloads.**
 
-    Sources: `protoalf-client/.../AlfrescoGrpcChannels.java`, `ContentServiceClient.java`, MCP client configuration, and `doc/BENCHMARK.md`.
+    Sources: `unrest-client/.../AlfrescoGrpcChannels.java`, `ContentServiceClient.java`, MCP client configuration, and `doc/BENCHMARK.md`.
 
     A live ACS experiment on 2026-11-28 compared one and four reusable gRPC channels with the same SHA-256-verified 100 MiB fixture and unchanged TLS/server settings. With four concurrent downloads, median throughput increased from 773 to 1159 MiB/s (approximately 50%) and median per-repetition p95 fell from 560 to 361 ms. There was no improvement for one concurrent download; all requests succeeded.
 
@@ -18,19 +18,19 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     Both benchmark runners now exercise the production pool for content calls and record its size; metadata stays on the primary channel. Production validation on 2026-11-29 covered 10 KiB, 1 MiB and 100 MiB downloads, concurrency 1/4 and three repetitions per profile: all 4,992 measured requests succeeded with expected byte counts. At concurrency 4, four channels increased median gRPC throughput from 219 to 301 MiB/s for 1 MiB files and from 533 to 685 MiB/s for 100 MiB files; single-download and small-file results were mixed. The REST control also varied substantially, so these are exploratory results. Reports are retained under ignored benchmark-results/production-pool-{1,4}-20261129, with comparison.md in the four-channel directory.
 
-    Latest full plaintext validation on 2026-11-29 at 10:57 UTC used four content channels, concurrency 1/4 and three repetitions for downloads and full-response exact-count listings: all 3,696 measured requests succeeded. At concurrency 4, gRPC reached 431 MiB/s for 1 MiB files (1.12x REST) and 1113 MiB/s for 100 MiB files (1.10x REST). Concurrent 10 KiB throughput reached 1.14x REST, but p95 remained worse (17.98 versus 13.94 ms); concurrent 1 MiB p95 was also higher (17.05 versus 15.45 ms). Listings used only the primary channel and reached 1.25x/1.20x REST throughput at concurrency 1/4. Compared with the preceding 10:32 UTC run, concurrent listing throughput fell approximately 23% for both protocols, warranting an idle-host rerun before attributing a regression to code. Full tables and provenance are in doc/BENCHMARK.md; latest artifacts are under ignored benchmark-results/2026-11-29T10-57-29.244817468Z/. These measurements do not quantify the new default field projection.
+    Selected baseline on 2026-11-29 at 15:39 UTC uses four content channels, INFO logging, concurrency 1/4 and three repetitions for downloads and name/properties exact-count listings: all 3,696 measured requests succeeded. At concurrency 4, gRPC reached 182 MiB/s for 1 MiB files (1.47x REST) and 937 MiB/s for 100 MiB files (1.21x REST). Single-worker 1 MiB p95 was worse than REST (15.29 versus 10.82 ms). Listings used the primary channel and reached 1.23x/1.20x REST throughput at concurrency 1/4. The clean source revision is 82d3927d574456109835976fc57c872212c975ad. Full tables are in doc/BENCHMARK.md; the fixed local alias benchmark-results/baseline-name-properties now targets benchmark-results/2026-11-29T15-39-23.112006741Z/. Historical reports and the previous baseline remain unchanged. These results do not isolate channel-count, logging, buffer or projection effects, and contain no upload measurements.
 
     Keep the single-channel default until representative measurements support changing it. Remaining work: repeat the plaintext profile to establish run-to-run variability, compare one/four channels under identical plaintext settings, profile small-request fixed costs, validate realistic WAN, mixed upload/download and slow-client workloads, and tune deployment-specific channel counts. A controlled paired TLS/plaintext experiment is needed to quantify encryption overhead. Current local measurements do not isolate the connection bottleneck or explain the entire REST/gRPC gap.
 
 3. **Reuse extracted text across paged reads.**
 
-    Source: `protoalf-platform/.../ContentFetcher.java`, `toText`.
+    Source: `unrest-platform/.../ContentFetcher.java`, `toText`.
 
     Every read can transform the entire PDF or Office document before applying the requested byte offset. Reading many slices can repeat the full transformation many times. Reuse extraction results with bounded retention, keyed by document/content version and the relevant caller permission context. Test invalidation after content changes and prevent reuse across unauthorized callers.
 
 4. **Process trashcan purges in bounded batches.**
 
-    Source: `protoalf-platform/.../GrpcNodeArchiveService.java`, `purgeAllArchivedNodes`.
+    Source: `unrest-platform/.../GrpcNodeArchiveService.java`, `purgeAllArchivedNodes`.
 
     The current implementation collects every reference in memory and purges them in one transaction. For large trashcans, use a background job with bounded batches, progress reporting, and defined cancellation/retry behavior. Account for concurrent deletions and pagination changes; validate behavior against a live repository.
 
@@ -48,13 +48,13 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
 7. **Extract and document property conversion.**
 
-    Sources: `protoalf-platform/.../NodeWriter.java`, `NodeMapper.java`, and the typed property API.
+    Sources: `unrest-platform/.../NodeWriter.java`, `NodeMapper.java`, and the typed property API.
 
     Keep the single typed map and explicit scalar/list distinction, but move conversion and validation into a dedicated component. Document supported Alfresco datatypes and representations that cannot round-trip without information loss, especially multilingual text and additional dictionary types. Test read/write symmetry and explicit rejection of unsupported types.
 
 8. **Exercise listing pagination under concurrent mutations.**
 
-    Source: `protoalf-platform/.../GrpcFileFolderService.java`, `list`.
+    Source: `unrest-platform/.../GrpcFileFolderService.java`, `list`.
 
     Exact counts are now optional through count_total, with exact counting preserved for existing callers and totalItems=-1 when disabled. Paging offsets, page sizes and continuation are covered by unit tests, and the independent-page semantics are documented. Add live integration cases with concurrent creates, deletes and renames and heterogeneous ACLs to exercise page shifts, omissions and repeated entries across requests; the API does not provide snapshot isolation.
 
@@ -70,23 +70,29 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     Implement GrpcPermissionService and the matching PermissionServiceClient, following Alfresco service boundaries and operation names. Support reading explicit permissions (authority, permission and allow/deny), inheritance settings and effective permission checks, preserving repository authorization and caller identity. Define Protobuf DTOs and update service registration, shared client, tests and documentation together. Node field selection, including *, does not expose ACLs; keep permission operations separate from node snapshots. Define any permission mutation operations explicitly and test inherited permissions, denied access and group authorities.
 
+11. **Implement Alfresco Java REST SDK compatibility adapters.**
+
+    Source: `unrest-sdk-adapter` (empty Maven module).
+
+    Target alfresco-acs-java-rest-api-spring-boot-starter 7.x, implementing the original NodesApi, SearchApi and other SDK interfaces over unrest-client. Pin an exact SDK version and reuse its interfaces and DTOs rather than copying them. Preserve signatures, arguments, ResponseEntity results, exception behavior, defaults, include/fields selection, pagination and content-stream semantics. Provide Spring configuration selecting REST or gRPC beans without conflicting Feign registrations. Extend platform RPC coverage where necessary and add contract tests against the SDK: matching signatures with unsupported operations is not full interchangeability. Keep the existing gRPC client and its streaming/bulk extensions independently usable. No implementation or SDK dependencies have been added yet.
+
 ## Performance optimization
 
 Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and reduce latency compared with equivalent REST operations. These priorities come from static code inspection; expected benefits must be validated on a live ACS instance. Preserve repository permissions, transaction semantics and bounded resource usage.
 
 1. **Follow-up: measure selective node responses on live ACS.**
 
-    Sources: `protoalf-platform/.../NodeMapper.java`, `GrpcFileFolderService.java`, `GrpcSearchService.java`, and the Protobuf contract.
+    Sources: `unrest-platform/.../NodeMapper.java`, `GrpcFileFolderService.java`, `GrpcSearchService.java`, and the Protobuf contract.
 
     Implemented: ListChildrenRequest and SearchRequest accept an optional fields mask relative to Node. Absence selects name, type and properties; a single * returns the complete snapshot; an explicit empty mask returns node_ref only. Supported selections are name, type, aspects, properties and parent_ref; node_ref is always included. Existing listing/search client overloads use the new default projection. NodeServiceClient.getNode retains complete responses. Parent visibility, secured listing/search, ordering, totals and continuation retain their existing semantics; unsupported paths return INVALID_ARGUMENT.
 
     Mapping skips unselected aspects, parent resolution/permission checks and property conversion. Search name-only mapping uses getProperty rather than getProperties. Listings reuse FileInfo and skip extra mapper work, but the underlying Alfresco listing may still fetch metadata internally. Unit tests cover omitted repository calls, complete-response compatibility, content-store URL filtering, denied parents, deleted search results and client mask presence over gRPC. No throughput improvement is claimed yet.
 
-    The runners now select name/properties explicitly for listings, with matching REST id/name/properties selection and listingFields recorded in configuration. This replaces the runner's full-response listing workload and requires a new baseline; historical full-response results stay separate. Fake-server tests verify both requests. Remaining: run the projected workload on live ACS, add search profiles and measure service invocations, SQL queries, allocations and response sizes separately. Alfresco caches mean service calls do not necessarily correspond to SQL queries. Validate realistic ACLs and confirm the reduced work improves throughput and p95.
+    The runners select name/properties explicitly for listings, with matching REST id/name/properties selection and listingFields recorded in configuration. The selected 15:39 UTC baseline validates this workload on live ACS; historical full-response results stay separate. Remaining: controlled full-versus-projected measurements, search profiles and separate service-call, SQL, allocation and response-size profiling. Alfresco caches mean service calls do not necessarily correspond to SQL queries. Validate realistic ACLs and isolate the effect on throughput and p95.
 
 2. **Follow-up: profile optimized listings with heterogeneous ACLs.**
 
-    Sources: `protoalf-platform/.../GrpcFileFolderService.java`, `NodeMapper.java`.
+    Sources: `unrest-platform/.../GrpcFileFolderService.java`, `NodeMapper.java`.
 
     Implemented: listings reuse type/properties already returned in secured FileInfo objects, preserve complete snapshots when explicitly requested and cache both grants and denials for actual primary parents only within one page transaction attempt. Secondary associations still resolve their real primary parent; permission decisions are not shared between users, requests or retries. Existing calls retain exact totals; count_total=false skips counting and returns -1. Unit tests cover full snapshot equality, permission context, denied parents, transaction retries and client wire compatibility.
 
@@ -96,7 +102,7 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 3. **High priority: avoid repeated text extraction and offer text streaming.**
 
-    Sources: `protoalf-platform/.../ContentFetcher.java`, `GrpcContentService.java`.
+    Sources: `unrest-platform/.../ContentFetcher.java`, `GrpcContentService.java`.
 
     Implement the bounded extraction reuse described in code review item 3. Additionally, consider streaming extracted UTF-8 text so sequential consumers can use one extraction and one RPC instead of repeatedly reopening and paging the representation. Preserve character boundaries, cancellation and backpressure; recheck access for every new request and invalidate cached output when the content changes.
 
@@ -108,13 +114,13 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 5. **Medium-high priority: make write responses lightweight.**
 
-    Sources: `protoalf-platform/.../GrpcNodeService.java`, `GrpcFileFolderService.java`, `GrpcContentService.java`, and `NodeMapper.java`.
+    Sources: `unrest-platform/.../GrpcNodeService.java`, `GrpcFileFolderService.java`, `GrpcContentService.java`, and `NodeMapper.java`.
 
     Creation, metadata changes and content writes map and return complete node snapshots. Let callers request only the resulting reference or an acknowledgement when they do not need the full node. Reuse selective response mapping to avoid unnecessary reads and serialization after mutations. Preserve the rule that responses are emitted only after successful transaction completion.
 
 6. **Follow-up: measure hybrid upload staging and large-file I/O.**
 
-    Sources: `protoalf-platform/.../GrpcContentService.java`, `NodeWriter.java`.
+    Sources: `unrest-platform/.../GrpcContentService.java`, `NodeWriter.java`.
 
     Implemented: small uploads retain immutable chunks in memory up to protoalf.upload.memory-threshold-bytes (default 1 MiB); larger uploads spill into a configurable directory. Aggregate memory payload, temporary bytes and admitted upload counts are bounded independently. Memory pressure falls back to disk; exhausted admission/storage quotas return RESOURCE_EXHAUSTED. Sealed sources reopen for every repository transaction attempt; cleanup covers success, failures, cancellation and shutdown. Settings use Alfresco properties, not MCP application.yml. Details and operational limits are in doc/UPLOADS.md. No live upload benchmark was run.
 
@@ -122,13 +128,13 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 7. **Medium priority: separate concurrency limits by workload.**
 
-    Sources: `protoalf-platform/.../GrpcServer.java`, `ContentDownloads.java`, `GrpcContentService.java`, and `ContentFetcher.java`.
+    Sources: `unrest-platform/.../GrpcServer.java`, `ContentDownloads.java`, `GrpcContentService.java`, and `ContentFetcher.java`.
 
     Repository RPCs share a worker pool, while synchronous text transformations can occupy workers needed by short metadata calls. Downloads already have a dedicated bounded executor and transport backpressure, but their concurrency is tied to the repository thread setting. Make repository, transfer and transformation limits independently configurable where appropriate. Size them against the database connection pool, storage and transform capacity; validate mixed-workload latency and overload behavior rather than simply increasing thread counts.
 
 8. **Bound history expansion and maintenance transactions.**
 
-    Sources: `protoalf-platform/.../GrpcVersionService.java`, `GrpcNodeArchiveService.java`.
+    Sources: `unrest-platform/.../GrpcVersionService.java`, `GrpcNodeArchiveService.java`.
 
     Version history always returns every version with a complete frozen-node snapshot. Add a metadata-only mode and optional snapshot expansion, and investigate bounded history retrieval for documents with many versions. For trashcan purges, implement the bounded background processing described in code review item 4 instead of collecting all references and purging them in one transaction.
 
@@ -136,11 +142,11 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
     Sources: benchmark tooling, live ACS test infrastructure and CI reporting.
 
-    Completed: the read-only harness in `protoalf-client/src/test/benchmark/run.sh` supports full-node reads, first-page listings, binary transfers and a separate gRPC-only paged-text scenario, with preflight checks, warmup, concurrency, repetitions, raw samples and JSON summaries. It is tested against fake HTTP/gRPC servers, and live ACS runs have exercised node reads, listings and downloads. Instructions are in `doc/BENCHMARK.md`.
+    Completed: the read-only harness in `unrest-client/src/test/benchmark/run.sh` supports full-node reads, first-page listings, binary transfers and a separate gRPC-only paged-text scenario, with preflight checks, warmup, concurrency, repetitions, raw samples and JSON summaries. It is tested against fake HTTP/gRPC servers, and live ACS runs have exercised node reads, listings and downloads. Instructions are in `doc/BENCHMARK.md`.
 
     Completed: `./run-benchmark.bb` builds/tests the project, recreates Docker, prepares stable 10 KiB/1 MiB/100 MiB fixtures and a populated listing folder, writes aligned terminal, Markdown and JSON reports and stops containers while retaining volumes. The full lifecycle has been validated against live ACS. It compares absolute throughput (MiB/s for downloads, nodes/s for listings) and p95 against a saved baseline and can fail on a configurable regression threshold. Exact-count listings and the gRPC-only no-count profile are separate workloads; both now select name/properties and require a new baseline. Results and raw samples are kept in ignored `benchmark-results/` directories; no baseline is committed. Runs use warm caches on localhost. The automated Docker runner now compares REST HTTP with gRPC plaintext through a benchmark-only Compose override; normal startup retains TLS. Historical TLS measurements require separate baselines. The plaintext profile was validated against live ACS on 2026-11-29 with four channels and all three download sizes (48 measured requests without errors); this short lifecycle check is not a performance baseline.
 
-    Next step: establish a new baseline for the name/properties listing profile and keep historical full-response reports separate. Before implementing extraction caching, establish a live PDF/Office text-extraction baseline: binary download results do not measure transformation cost. Add automated node-read, search, write, upload, bulk/batch and version-history workloads as the corresponding optimizations are introduced.
+    The name/properties baseline is selected through benchmark-results/baseline-name-properties (15:39 UTC run); keep historical full-response reports separate. Before implementing extraction caching, establish a live PDF/Office text-extraction baseline: binary download results do not measure transformation cost. Add automated node-read, search, write, upload, bulk/batch and version-history workloads as the corresponding optimizations are introduced.
 
     Outstanding: controlled cold-cache runs, detailed SQL/GC/allocation and queue profiling, and performance result reporting in CI. Docker CPU/memory/I/O sampling is already available, but does not replace that profiling. Repeated runs have shown variation, so confirm suspected regressions on the same idle host rather than treating a single threshold failure as proof.
 
@@ -148,9 +154,9 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 10. **Measure adaptive download buffers and tune streaming allocations.**
 
-    Source: `protoalf-platform/.../ContentDownloads.java`.
+    Source: `unrest-platform/.../ContentDownloads.java`.
 
-    Implemented: lazy buffers use positive content size capped at 1 MiB, with an 8 KiB fallback for zero/unknown size. A 10 KiB download uses a 10 KiB buffer; streams still read to EOF regardless of the metadata hint. Tests cover partial reads, empty streams, inconsistent sizes and very large size hints; existing backpressure and cancellation tests remain in place. No live benchmark was run for this change.
+    Implemented: lazy buffers use positive content size capped at 1 MiB, with an 8 KiB fallback for zero/unknown size. A 10 KiB download uses a 10 KiB buffer; streams still read to EOF regardless of the metadata hint. Tests cover partial reads, empty streams, inconsistent sizes and very large size hints; existing backpressure and cancellation tests remain in place. The selected 15:39 UTC baseline exercised downloads successfully; allocation savings and isolated before/after performance remain unmeasured.
 
     Remaining: measure allocations/GC, throughput and p95 on 10 KiB / 1 MiB / 100 MiB fixtures and mixed workloads. Confirm reduced buffer allocation improves small-request behavior without hurting large transfers. Profile ByteString copies and compare chunk sizes only if measurements justify further changes.
 
@@ -158,6 +164,6 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
     Sources: Docker dev-log4j/dev-log4j2 overrides, Compose settings and CallLoggingInterceptor.
 
-    Implemented: Docker uses INFO for the platform by default instead of DEBUG, removing one diagnostic log line per successful RPC. PROTOALF_LOG_LEVEL=debug restores detailed RPC logging. Error and lifecycle logs retain their existing severity. The selected baseline's stack.log confirms DEBUG success logging; new runner reports record serverLogLevel as experimental metadata without invalidating the existing workload baseline. No live benchmark was run for this change.
+    Implemented: Docker uses INFO for the platform by default instead of DEBUG, removing one diagnostic log line per successful RPC. PROTOALF_LOG_LEVEL=debug restores detailed RPC logging. Error and lifecycle logs retain their existing severity. The former 14:33 UTC baseline confirms DEBUG success logging; the selected 15:39 UTC baseline records serverLogLevel=info. Keep INFO fixed for subsequent regressions. These historical runs do not isolate logging overhead from other changes or host variation.
 
     Remaining: compare the same baseline workload with INFO and DEBUG, examining throughput, p95, CPU and log I/O. Keep logging consistent for subsequent code comparisons; do not attribute reduced logging overhead to faster repository operations.
