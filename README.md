@@ -10,11 +10,11 @@ Work in progress.
 
 - `unrest-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
 - `unrest-client`: one Java client per repository service, sharing ticket authentication and streaming support.
-- `unrest-sdk-adapter`: empty module reserved for Alfresco Java REST SDK compatibility.
+- `unrest-sdk-adapter`: initial Alfresco SDK 7.3.3 adapter ([coverage and setup](doc/SDK-ADAPTER.md)).
 - `unrest-mcp`: Spring AI MCP server using the gRPC client.
 - `unrest-examples`: Spring Boot example application using the Java client.
 
-The shared contract is in [`proto/protoalf/v1/alfresco.proto`](proto/protoalf/v1/alfresco.proto).
+The shared contract is in [`proto/unrest/v1/alfresco.proto`](proto/unrest/v1/alfresco.proto).
 API details are in the [Javadoc](https://saidone75.github.io/unrest-alfresco/javadoc/).
 Folder listings can skip exact totals; existing calls keep exact counting by default.
 Listings and searches return name, type and properties by default; use a `*` field mask or `NodeServiceClient.getNode` for complete snapshots.

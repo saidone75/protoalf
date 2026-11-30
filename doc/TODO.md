@@ -42,7 +42,7 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
 6. **Make protocol compatibility explicit.**
 
-    Source: `proto/protoalf/v1/alfresco.proto`.
+    Source: `proto/unrest/v1/alfresco.proto`.
 
     Former property field numbers are correctly reserved, but incompatible clients and servers still use `protoalf.v1`. Old property fields can be ignored as unknown fields instead of producing a clear incompatibility error. Define a versioning or compatibility negotiation policy and reject incompatible writes before mutation. Add automated schema compatibility checks and tests with mismatched client/server contracts.
 
@@ -72,9 +72,11 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
 11. **Implement Alfresco Java REST SDK compatibility adapters.**
 
-    Source: `unrest-sdk-adapter` (empty Maven module).
+    Source: `unrest-sdk-adapter`; coverage and setup in doc/SDK-ADAPTER.md.
 
-    Target alfresco-acs-java-rest-api-spring-boot-starter 7.x, implementing the original NodesApi, SearchApi and other SDK interfaces over unrest-client. Pin an exact SDK version and reuse its interfaces and DTOs rather than copying them. Preserve signatures, arguments, ResponseEntity results, exception behavior, defaults, include/fields selection, pagination and content-stream semantics. Provide Spring configuration selecting REST or gRPC beans without conflicting Feign registrations. Extend platform RPC coverage where necessary and add contract tests against the SDK: matching signatures with unsupported operations is not full interchangeability. Keep the existing gRPC client and its streaming/bulk extensions independently usable. No implementation or SDK dependencies have been added yet.
+    Implemented first increment against SDK 7.3.3: original NodesApi/NodesApiClient and DTOs, explicit id/name projections for node reads and child pages, exact pagination and non-permanent deletion. Opt-in unrest.sdk.enabled replaces existing SDK ApiClient bean products without conflicting Feign candidates; all unsupported methods/options and other API clients return explicit Feign 501, never REST fallback. Shared gRPC clients retain ticket/deadline ownership. Tests cover real gRPC dispatch, original SDK DTO deserialization, fail-fast 501 paths, error mapping, disabled/enabled Spring wiring and FactoryBean products.
+
+    Remaining: full default node snapshots, properties/QName/date/user mapping, include/fields semantics, relative paths and filters, content Resource streaming/conditional requests, remaining CRUD options and operations, SearchApi and other SDK interfaces, custom Feign error/retry semantics and a version matrix across SDK 7.x. Extend platform RPCs where required and run live SDK REST/gRPC contract comparisons with the same identity. Single-node projections currently still fetch the full backend snapshot. This initial subset is not full interchangeability; details are explicitly documented and no performance claim or live benchmark accompanies it.
 
 ## Performance optimization
 
@@ -108,7 +110,7 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 4. **High priority for bulk workloads: add bounded batch operations.**
 
-    Sources: `proto/protoalf/v1/alfresco.proto`, platform service adapters and Java clients.
+    Sources: `proto/unrest/v1/alfresco.proto`, platform service adapters and Java clients.
 
     Reading or updating many nodes currently requires individual RPCs, ticket validations and transactions. Add batch reads and writes with bounded request/response sizes and explicit transaction boundaries. Define ordering, per-item errors, partial success and retry semantics before implementation. Benchmark batch sizes and concurrency; avoid a single transaction spanning an entire import or export.
 
