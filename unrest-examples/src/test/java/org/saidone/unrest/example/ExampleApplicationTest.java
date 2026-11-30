@@ -18,6 +18,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -29,6 +30,7 @@ class ExampleApplicationTest {
     private final AtomicInteger nodeReads = new AtomicInteger();
     private final AtomicInteger searches = new AtomicInteger();
     private final AtomicReference<ListChildrenRequest> listing = new AtomicReference<>();
+    private final AtomicReference<String> requestedNode = new AtomicReference<>();
     private Server server;
 
     @BeforeEach
@@ -46,6 +48,7 @@ class ExampleApplicationTest {
 
                     @Override public void getNode(GetNodeRequest request, StreamObserver<Node> response) {
                         nodeReads.incrementAndGet();
+                        requestedNode.set(request.getNodeRef());
                         response.onNext(Node.newBuilder().setNodeRef("workspace://SpacesStore/root").setName("Company Home").build());
                         response.onCompleted();
                     }
@@ -77,9 +80,10 @@ class ExampleApplicationTest {
     @Test
     void sdkProfileUsesOriginalStarterAndGrpcAdapterWithoutContactingRest() {
         ManagedChannel channel;
-        try (val context = start("sdk")) {
+        try (val context = start("sdk", "--example.node-ref=-shared-")) {
             assertInstanceOf(GrpcNodesApi.class, context.getBean(NodesApi.class));
             assertEquals(1, nodeReads.get());
+            assertEquals("-shared-", requestedNode.get());
             assertEquals(0, searches.get());
             assertEquals(1, logins.get());
             assertEquals("root", listing.get().getNodeRef());
@@ -106,12 +110,13 @@ class ExampleApplicationTest {
         assertTrue(channel.isShutdown());
     }
 
-    private ConfigurableApplicationContext start(String profile) {
+    private ConfigurableApplicationContext start(String profile, String... extraArguments) {
+        val arguments = new ArrayList<>(List.of("--alfresco.host=127.0.0.1", "--alfresco.port=" + server.getPort(),
+                "--alfresco.trust-certificate=", "--alfresco.username=test", "--alfresco.password=test",
+                "--content.service.url=http://127.0.0.1:1", "--logging.level.root=WARN"));
+        arguments.addAll(List.of(extraArguments));
         return new SpringApplicationBuilder(ExampleApplication.class).profiles(profile)
-                .web(WebApplicationType.NONE).bannerMode(Banner.Mode.OFF).run(
-                        "--alfresco.host=127.0.0.1", "--alfresco.port=" + server.getPort(),
-                        "--alfresco.trust-certificate=", "--alfresco.username=test", "--alfresco.password=test",
-                        "--content.service.url=http://127.0.0.1:1", "--logging.level.root=WARN");
+                .web(WebApplicationType.NONE).bannerMode(Banner.Mode.OFF).run(arguments.toArray(String[]::new));
     }
 
     private static Node document() {

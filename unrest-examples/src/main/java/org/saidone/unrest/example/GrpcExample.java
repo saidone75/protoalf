@@ -1,6 +1,6 @@
 package org.saidone.unrest.example;
 
-import lombok.RequiredArgsConstructor;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.saidone.unrest.api.SortField;
@@ -15,7 +15,7 @@ import java.util.List;
 /** Direct-client example: Company Home children and the ten most recently modified documents. */
 @Component
 @Profile("!sdk")
-@RequiredArgsConstructor
+@AllArgsConstructor
 @Slf4j
 class GrpcExample implements CommandLineRunner {
 
