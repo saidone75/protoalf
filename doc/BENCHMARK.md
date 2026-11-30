@@ -99,24 +99,24 @@ export BENCH_GRPC_CA=/tmp/protoalf-benchmark-ca.crt
 `BENCH_GRPC_AUTHORITY` optionally overrides the verified TLS hostname. A missing/empty CA selects plaintext, which the platform accepts only on loopback. HTTPS REST endpoints use the JDK trust store. The default stack uses plaintext REST and TLS gRPC: record this difference when interpreting results.
 
 ```bash
-./protoalf-client/src/test/benchmark/run.sh \
+./unrest-client/src/test/benchmark/run.sh \
   --nodes=DOCUMENT_ID_1,DOCUMENT_ID_2 \
   --folder=FOLDER_ID \
   --scenarios=node,list,download \
   --concurrency=1,4,8 \
   --requests=200 --warmup=20 --repetitions=3 \
-  --output=protoalf-client/target/benchmark/baseline-reads
+  --output=unrest-client/target/benchmark/baseline-reads
 ```
 
 Measure the current repeated-extraction path separately, before implementing a cache:
 
 ```bash
-./protoalf-client/src/test/benchmark/run.sh \
+./unrest-client/src/test/benchmark/run.sh \
   --nodes=PDF_DOCUMENT_ID \
   --scenarios=text --protocols=grpc \
   --text-chunk-bytes=100000 \
   --concurrency=1,4 --requests=30 --warmup=5 --repetitions=3 \
-  --output=protoalf-client/target/benchmark/baseline-text
+  --output=unrest-client/target/benchmark/baseline-text
 ```
 
 Repeat with larger text slices (up to `2097152`) to quantify the effect of repeated extraction/RPCs. Keep the corpus, user, ACS settings, chunk sizes and hardware identical for before/after cache comparisons. Plain-text controls help separate extraction work from paging/transport overhead.

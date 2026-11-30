@@ -3,23 +3,23 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>org.saidone</groupId>
-    <artifactId>protoalf</artifactId>
+    <artifactId>unrest</artifactId>
     <version>1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>protoalf</name>
+    <name>UnRest</name>
     <description>Alfresco gRPC repository module and the Spring AI MCP server that consumes it</description>
 
     <modules>
         <!-- JAR installed into alfresco.war: exposes the repository over gRPC -->
-        <module>protoalf-platform</module>
+        <module>unrest-platform</module>
         <!-- Plain Java gRPC client of the module, reusable by any application -->
-        <module>protoalf-client</module>
+        <module>unrest-client</module>
         <!-- Reserved for adapters implementing the Alfresco Java REST SDK interfaces over gRPC -->
-        <module>protoalf-sdk-adapter</module>
+        <module>unrest-sdk-adapter</module>
         <!-- Spring Boot app: uses the client, exposes Alfresco tools over MCP -->
-        <module>protoalf-mcp</module>
+        <module>unrest-mcp</module>
         <!-- Spring Boot example application using the shared Java client -->
-        <module>protoalf-examples</module>
+        <module>unrest-examples</module>
     </modules>
 
     <properties>
@@ -58,8 +58,8 @@
                     <version>3.12.0</version>
                     <configuration>
                         <encoding>UTF-8</encoding>
-                        <doctitle>protoalf</doctitle>
-                        <header>protoalf</header>
+                        <doctitle>UnRest</doctitle>
+                        <header>UnRest</header>
                         <doclint>none</doclint>
                         <!-- Both platform and client generate this package from the same contract. -->
                         <excludePackageNames>org.saidone.protoalf.api</excludePackageNames>

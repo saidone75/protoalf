@@ -81,13 +81,13 @@ goto :done
 goto :done
 
 :cmd_reload_acs
-call %MVN_EXEC% clean package -pl protoalf-platform -am || goto :fail
+call %MVN_EXEC% clean package -pl unrest-platform -am || goto :fail
 %COMPOSE% up --build -d acs || goto :fail
 call :tail_logs
 goto :done
 
 :cmd_reload_mcp
-call %MVN_EXEC% clean package -pl protoalf-mcp -am || goto :fail
+call %MVN_EXEC% clean package -pl unrest-mcp -am || goto :fail
 %COMPOSE% up --build -d mcp || goto :fail
 call :tail_logs
 goto :done
@@ -96,7 +96,7 @@ rem ---------------------------------------------------------------------------
 
 :build
 rem Include the shared client; examples are not part of the stack.
-call %MVN_EXEC% clean package -pl protoalf-platform,protoalf-mcp -am || exit /b 1
+call %MVN_EXEC% clean package -pl unrest-platform,unrest-mcp -am || exit /b 1
 %COMPOSE% build acs mcp || exit /b 1
 exit /b 0
 

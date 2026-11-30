@@ -37,12 +37,12 @@ tail_all() {
 
 reload_acs() {
     docker compose -f "$COMPOSE_FILE_PATH" stop acs
-    $MVN_EXEC clean package -pl protoalf-platform
+    $MVN_EXEC clean package -pl unrest-platform
     docker compose -f "$COMPOSE_FILE_PATH" up --build -d acs
 }
 
 reload_mcp() {
-    $MVN_EXEC clean package -pl protoalf-mcp -am
+    $MVN_EXEC clean package -pl unrest-mcp -am
     docker compose -f "$COMPOSE_FILE_PATH" up --build -d mcp
 }
 

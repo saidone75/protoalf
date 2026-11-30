@@ -17,7 +17,7 @@ protoalf.upload.max-concurrent=8
 protoalf.upload.temp-directory=
 ```
 
-These defaults are in the platform module's `alfresco-global.properties` and wired through its Spring context. For the development Docker image, site overrides can be placed in `protoalf-platform/src/main/docker/alfresco-global.properties` before rebuilding ACS. Paths refer to the container filesystem; mount suitable storage when required. MCP's `application.yml` does not control repository staging. Restart ACS after changing these settings.
+These defaults are in the platform module's `alfresco-global.properties` and wired through its Spring context. For the development Docker image, site overrides can be placed in `unrest-platform/src/main/docker/alfresco-global.properties` before rebuilding ACS. Paths refer to the container filesystem; mount suitable storage when required. MCP's `application.yml` does not control repository staging. Restart ACS after changing these settings.
 
 The memory threshold is inclusive. A chunk that would exceed the threshold or the global memory budget triggers spilling rather than an error. More than 1,024 retained non-empty chunks also triggers spilling to bound fragmentation overhead. Empty chunks do not allocate storage. Chunks already on disk never move back to memory.
 
