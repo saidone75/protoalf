@@ -3,7 +3,7 @@
 Read-only Spring Boot CLI examples. Both profiles share one gRPC channel, ticket provider and deadline configuration; the context closes the channel after the example finishes.
 
 - Default: shared Java clients list Company Home children and search recently modified documents.
-- `sdk`: the real Alfresco SDK 7.3.3 starter supplies `NodesApi`, which the UnRest adapter replaces. The example reads a node and its first ten children using original SDK signatures and DTOs, selecting only `id` and `name`.
+- `sdk`: the real Alfresco SDK 7.x starter supplies `NodesApi`, which the UnRest adapter replaces. The example reads a node and its first ten children using original SDK signatures and DTOs, selecting only `id` and `name`.
 
 ## Run the SDK example
 

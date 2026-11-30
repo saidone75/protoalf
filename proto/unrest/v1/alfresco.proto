@@ -63,7 +63,7 @@ service DictionaryService {
 }
 
 // Common: node, properties and their values
-message Node { string node_ref = 1; string name = 2; string type = 3; repeated string aspects = 4; map<string, Property> properties = 5; string parent_ref = 6; }
+message Node { string node_ref = 1; string name = 2; string type = 3; repeated string aspects = 4; map<string, Property> properties = 5; string parent_ref = 6; NodeMetadata metadata = 7; }
 // Writes require exactly one scalar (including explicit null) or an explicitly multi-valued list.
 // Cardinality and value kinds must match the repository dictionary; omitted properties are unchanged.
 message Property { repeated PropertyValue values = 1; bool multi_valued = 2; }
@@ -77,13 +77,26 @@ message PropertyValue {
 message ContentMetadata { string mimetype = 1; string encoding = 2; int64 size = 3; string locale = 4; }
 message Content { bytes data = 1; string mimetype = 2; string encoding = 3; }
 
+// Optional repository-derived read metadata for REST/SDK-compatible snapshots. Requested explicitly
+// with the metadata projection; legacy core snapshots and '*' do not incur these additional lookups.
+message NodeUser { string id = 1; string display_name = 2; }
+message NodeMetadata {
+ string node_type = 1; bool is_file = 2; bool is_folder = 3;
+ optional int64 created_millis = 4; optional int64 modified_millis = 5;
+ NodeUser created_by = 6; NodeUser modified_by = 7;
+ ContentMetadata content = 8; string mimetype_name = 9;
+ repeated string aspects = 10; map<string, Property> properties = 11;
+ map<string, NodeUser> user_properties = 12;
+}
+
 // AuthenticationService
 message LoginRequest { string user = 1; string password = 2; }
 message LoginResponse { string ticket = 1; }
 
 // Write requests use typed properties; former text-map/list field numbers are reserved, not reused.
 // NodeService
-message GetNodeRequest { string node_ref = 1; }
+// Omitted fields preserves the complete core snapshot. Explicit fields use Node projection semantics.
+message GetNodeRequest { string node_ref = 1; google.protobuf.FieldMask fields = 2; }
 message UpdateNodeRequest { reserved 3, 5; reserved "property_values"; string node_ref = 1; string name = 2; string type = 4; repeated string add_aspects = 6; repeated string remove_aspects = 7; map<string, Property> properties = 8; }
 message DeleteNodeRequest { string node_ref = 1; }
 message DeleteNodeResponse { }
@@ -97,7 +110,7 @@ message PurgeArchivedNodesResponse { int64 purged = 1; }
 
 // FileFolderService
 // Omitted count_total preserves exact counting. False skips the count and returns total_items=-1.
-// fields is relative to Node: name, type, aspects, properties, parent_ref, node_ref.
+// fields is relative to Node: name, type, aspects, properties, parent_ref, node_ref; metadata explicitly requests enriched read metadata.
 // Absent fields returns name, type and properties. An explicit empty mask returns only node_ref (always included).
 // A single '*' requests the full snapshot. Other paths, including individual property keys, are rejected.
 message ListChildrenRequest { string node_ref = 1; int32 skip_count = 2; int32 max_items = 3; optional bool count_total = 4; google.protobuf.FieldMask fields = 5; }

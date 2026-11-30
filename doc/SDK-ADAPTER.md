@@ -1,24 +1,34 @@
 # Alfresco SDK adapter
 
-`unrest-sdk-adapter` targets **Alfresco Java SDK 7.3.3**, using its original `org.alfresco.core.handler.NodesApi` / `NodesApiClient` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Other SDK 7.x releases are not yet certified; keep the application's SDK starter version aligned with 7.3.3.
+`unrest-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `org.alfresco.core.handler.NodesApi` / `NodesApiClient` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
 | SDK operation | Implemented subset |
 |---|---|
-| `getNode` | Explicit non-empty `fields` containing only `id` and/or `name`; no `include` or `relativePath` |
-| `listNodeChildren` | Explicit `id`/`name` selection, pagination, exact totals, ascending name order; no filters, extra includes, relative path or source expansion |
+| `getNode` | Default complete metadata snapshot or explicit flat field selection; no `relativePath` |
+| `listNodeChildren` | Default basic metadata, pagination, exact totals and ascending name order; optional property/aspect includes and flat field selection; no filters, relative path or source expansion |
 | `deleteNode` | Non-permanent deletion (`permanent=null` or `false`), returning 204 |
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
-An absent or empty fields list means a full REST response, which is **not implemented yet** and returns 501. Properties, custom node metadata, ACLs, content resources and mutations beyond standard deletion remain follow-up work. Unknown/unsupported field selections also return 501. Blank/invalid node IDs and invalid pagination on the implemented operations return 400. Pagination defaults are skipCount=0 and maxItems=100, with page sizes 1..1000; unknown totals are omitted rather than invented.
+## Node read representations
 
-Listing RPCs select only the required backend fields. Single-node reads currently fetch the complete gRPC snapshot before projecting the SDK DTO; reducing that backend work is still outstanding. DTO projection uses the original SDK classes and their default values, as checked against SDK JSON deserialization. No upload/download streaming behavior has been emulated with whole-file buffering.
+Single-node defaults include id, name, prefixed node type, file/folder classification, audit dates/users, readable parent id, content metadata, non-system aspects and properties. Listing defaults include the same basic metadata but omit properties and aspects unless requested with `include`. Content metadata contains MIME type/display name, byte size and encoding, never a content-store URL; this is not content download support.
+
+Supported includes are `properties`, `aspectNames`, and qualified property names such as `cm:title` (for selecting listing properties). Single reads always make all non-system properties/aspects available, as REST does. Unsupported includes such as permissions, path, definition and allowable operations still return 501 before repository work. Relative paths, filters, source expansion and alternative ordering remain later navigation work.
+
+Supported flat fields are `id`, `name`, `nodeType`, `isFile`, `isFolder`, `createdAt`, `createdByUser`, `modifiedAt`, `modifiedByUser`, `parentId`, `content`, `properties` and `aspectNames`. Null, empty or blank selections use defaults. Comma-separated entries and combined selections are accepted. `fields` filters the available representation and does not implicitly enable listing includes: `fields=properties` alone does not fetch optional listing properties. Unknown field names are ignored, matching the REST bean filter; known unimplemented optional fields still return 501 instead of silently inventing data.
+
+Properties retain scalar/list cardinality and numeric/boolean values, prefix QName values, use REST-style UTC date strings, omit null/empty scalar strings, and preserve empty lists. Top-level dates use the SDK's OffsetDateTime values. Native repository user lookup supplies display names and the REST fallback for missing/inaccessible people; multilingual text uses the repository content locale. System properties and values represented in top-level SDK fields are excluded from the properties object. Custom content-valued properties are not emulated and return 501; full content/HTTP semantics remain follow-up work. Deployment-specific custom REST person-property lookup configuration and caller-supplied locale/header behavior are not reproduced.
+
+Blank/invalid node IDs and invalid pagination return 400. Pagination defaults are skipCount=0 and maxItems=100, with page sizes 1..1000; unknown totals are omitted rather than invented. An unreadable parent remains omitted under the shared service's permission filtering. No upload/download streaming behavior has been emulated with whole-file buffering.
+
+The platform exposes optional typed `Node.metadata` for enriched read representations, selected explicitly through a Node field mask. Legacy core responses and `*` remain unchanged and do not perform these additional lookups. `GetNodeRequest.fields` now supports minimal id/name reads, and listings request only the required core fields plus metadata when needed. This increment requires matching client/platform code for enriched responses; older servers can still serve id/name projections, but missing metadata causes an explicit 501 for enriched requests rather than a misleading partial snapshot.
 
 ## Existing SDK Spring Boot application
 
-Add `org.saidone:unrest-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter:7.3.3`. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.unrest.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
+Add `org.saidone:unrest-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.unrest.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
 
 Enable replacement in `application.yml`:
 
@@ -46,7 +56,7 @@ For applications without the SDK starter, instantiate `new GrpcNodesApi(nodes, f
 
 Supported operations map common gRPC failures into the SDK's **default Feign exception hierarchy**, with a sanitized JSON body. Mappings include 400, 401, 403, 404, 409, 429, 501, 503 and 504. A failed deletion precondition maps to 409. The request stored in the exception has a synthetic `grpc://unrest/sdk/...` URL; it is not an HTTP request and contains no credentials. Server exception descriptions are not copied to the response. Custom Feign `ErrorDecoder`, retry policies and HTTP response headers/conditional requests are not reproduced.
 
-Contract tests use original SDK types, in-process gRPC services and Spring contexts, including FactoryBean products. They cover supported projections/pagination/deletion, preflight rejection of unsupported options, all remaining NodesApi methods returning 501, error mapping, opt-in/disabled wiring and absence of REST delegation. Live Alfresco comparisons and a matrix of SDK minor versions remain outstanding. No benchmark was run for this implementation.
+Contract tests use original SDK types, in-process gRPC services and Spring contexts, including FactoryBean products. They cover default node/list metadata, optional includes, field filtering, typed property/date/user mapping, minimal backend projections, pagination/deletion, preflight rejection of unsupported options, all remaining NodesApi methods returning 501, error mapping, opt-in/disabled wiring and absence of REST delegation. Live Alfresco comparisons and a matrix of SDK minor versions remain outstanding. No benchmark was run for this implementation.
 
 ## UnRest naming
 

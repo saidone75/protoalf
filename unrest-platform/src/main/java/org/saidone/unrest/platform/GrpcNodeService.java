@@ -165,14 +165,16 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
     }
 
     /**
-     * Returns one complete node snapshot, combining name, type, aspects, properties and a readable primary
-     * parent. This convenience extension is not a single native Alfresco node-service operation.
+     * Returns a complete core snapshot by default, or an explicitly selected subset. Optional enriched
+     * metadata is requested separately through the metadata field mask. Core fields combine name, type,
+     * aspects, properties and a readable primary parent. This convenience extension is not a single native Alfresco node-service operation.
      *
      * @param request node reference to inspect
      * @param observer receives one snapshot; an unreadable or absent parent is omitted, or a gRPC error
      */
     @Override public void getNode(GetNodeRequest request, StreamObserver<Node> observer) {
-        support.execute(observer, () -> mapper.map(support.ref(request.getNodeRef())));
+        support.execute(observer, () -> mapper.map(support.ref(request.getNodeRef()),
+                request.hasFields() ? NodeFields.from(request.getFields()) : NodeFields.FULL));
     }
 
     /**

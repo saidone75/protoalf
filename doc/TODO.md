@@ -38,19 +38,19 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     Sources: `.github/workflows/ci.yml` and module test suites.
 
-    Existing coverage primarily uses mocks and in-process gRPC servers. Exercise real permissions, authentication context isolation, rollback, frozen versions, and text transformations. Include the regressions above and validate the packaged/shaded platform module in its actual runtime.
+    Existing coverage primarily uses mocks and in-process gRPC servers. Exercise real permissions, authentication context isolation, rollback, frozen versions, and text transformations. Validate the packaged platform module in its actual runtime. Add live SDK REST/gRPC comparisons for default node reads and child listings using the same fixtures, identity and permissions. Cover field selection, property and aspect includes, and unreadable parents.
 
 6. **Make protocol compatibility explicit.**
 
     Source: `proto/unrest/v1/alfresco.proto`.
 
-    Former property field numbers are correctly reserved, but incompatible clients and servers still use `protoalf.v1`. Old property fields can be ignored as unknown fields instead of producing a clear incompatibility error. Define a versioning or compatibility negotiation policy and reject incompatible writes before mutation. Add automated schema compatibility checks and tests with mismatched client/server contracts.
+    Former property field numbers are correctly reserved, but incompatible clients and servers still use `protoalf.v1`. Old property fields can be ignored as unknown fields instead of producing a clear incompatibility error. Define a versioning or compatibility negotiation policy and reject incompatible writes before mutation. Add automated schema compatibility checks and tests with mismatched client/server contracts. Verify that older servers still serve SDK id/name projections and that enriched reads fail explicitly with 501 when the server omits the required metadata.
 
 7. **Extract and document property conversion.**
 
-    Sources: `unrest-platform/.../NodeWriter.java`, `NodeMapper.java`, and the typed property API.
+    Sources: `unrest-platform/.../NodeWriter.java`, `NodeMapper.java`, `NodeReadMetadata.java`, `SdkNodeMapper.java` in the SDK adapter, and the typed property API.
 
-    Keep the single typed map and explicit scalar/list distinction, but move conversion and validation into a dedicated component. Document supported Alfresco datatypes and representations that cannot round-trip without information loss, especially multilingual text and additional dictionary types. Test read/write symmetry and explicit rejection of unsupported types.
+    Keep the single typed map and explicit scalar/list distinction, but move conversion and validation into a dedicated component. Document supported Alfresco datatypes and representations that cannot round-trip without information loss, especially multilingual text and additional dictionary types. Test read/write symmetry and explicit rejection of unsupported types. Share conversions where repository snapshots and SDK DTOs have the same semantics, preserving SDK-specific formatting and filtering at the adapter boundary.
 
 8. **Exercise listing pagination under concurrent mutations.**
 
@@ -70,13 +70,41 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     Implement GrpcPermissionService and the matching PermissionServiceClient, following Alfresco service boundaries and operation names. Support reading explicit permissions (authority, permission and allow/deny), inheritance settings and effective permission checks, preserving repository authorization and caller identity. Define Protobuf DTOs and update service registration, shared client, tests and documentation together. Node field selection, including *, does not expose ACLs; keep permission operations separate from node snapshots. Define any permission mutation operations explicitly and test inherited permissions, denied access and group authorities.
 
-11. **Implement Alfresco Java REST SDK compatibility adapters.**
+## Alfresco SDK adapter
 
-    Source: `unrest-sdk-adapter`; coverage and setup in doc/SDK-ADAPTER.md.
+Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup are documented in `doc/SDK-ADAPTER.md`. Items are ordered by implementation priority; retain explicit 501 errors for unsupported behavior until its compatibility is verified.
 
-    Implemented first increment against SDK 7.3.3: original NodesApi/NodesApiClient and DTOs, explicit id/name projections for node reads and child pages, exact pagination and non-permanent deletion. Opt-in unrest.sdk.enabled replaces existing SDK ApiClient bean products without conflicting Feign candidates; all unsupported methods/options and other API clients return explicit Feign 501, never REST fallback. Shared gRPC clients retain ticket/deadline ownership. Tests cover real gRPC dispatch, original SDK DTO deserialization, fail-fast 501 paths, error mapping, disabled/enabled Spring wiring and FactoryBean products. unrest-examples now includes an sdk profile using the real Alfresco starter, shared client configuration and original NodesApi calls, with startup/dispatch/shutdown tests against a local fake gRPC server; direct gRPC remains the default example.
+1. **Implement content access with bounded streaming.**
 
-    Remaining: full default node snapshots, properties/QName/date/user mapping, include/fields semantics, relative paths and filters, content Resource streaming/conditional requests, remaining CRUD options and operations, SearchApi and other SDK interfaces, custom Feign error/retry semantics and a version matrix across SDK 7.x. Extend platform RPCs where required and run live SDK REST/gRPC contract comparisons with the same identity. Single-node projections currently still fetch the full backend snapshot. This initial subset is not full interchangeability; details are explicitly documented and no performance claim or live benchmark accompanies it.
+    Support SDK content reads and writes using Resource-compatible streaming, without whole-file buffering. Define response headers, ranges, conditional requests, MIME types and encoding. Preserve backpressure, cancellation, deadlines and caller ownership of streams; extend platform RPCs where necessary.
+
+2. **Complete navigation options, optional read metadata and node mutations.**
+
+    Add relative paths, filters, supported orderings, includeSource and remaining listing options. Extend optional includes/fields for path, permissions, definition, allowable operations and link/lock/favorite/direct-link flags and child association information using the corresponding secured repository services. Implement creation, metadata/content updates, copy and move, plus remaining deletion options, with explicit validation and REST-compatible transaction/error semantics.
+
+3. **Complete remaining property and locale compatibility.**
+
+    Default snapshots, basic flat fields, property/aspect includes and minimal id/name backend projections are implemented. Remaining read gaps are custom content-valued properties (currently 501), deployment-specific REST person-property lookup configuration, and caller-supplied locale/Accept-Language behavior. Define typed representations and supported configuration explicitly; retain content-store URL filtering and avoid whole-file buffering. Test property/date/QName/user serialization against native REST responses, including multilingual values, missing users and custom models.
+
+4. **Review the scope of automatic SDK client replacement.**
+
+    Enabling the adapter currently replaces other SDK `*ApiClient` beans with proxies that return 501. Define an explicit replacement policy and clear startup diagnostics so enabling supported node operations does not unexpectedly disable unrelated application functionality. Preserve bean names, qualifiers, primary metadata and FactoryBean behavior; keep unsupported behavior explicit and avoid accidental REST fallback.
+
+5. **Define authentication and caller-identity compatibility.**
+
+    Shared gRPC clients currently determine the Alfresco identity; Feign OAuth2/basic interceptors and delegated authentication are not translated. Define supported authentication modes and whether per-request delegation is required. Test user isolation, permissions, ticket renewal and concurrent calls, without silently substituting a shared service identity for a delegated caller.
+
+6. **Implement the remaining SDK API interfaces.**
+
+    Extend coverage beyond NodesApi, including SearchApi, versions, permissions and other SDK clients. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 10 rather than embedding permissions in node snapshots.
+
+7. **Specify Feign and HTTP compatibility boundaries.**
+
+    Define support for custom ErrorDecoder implementations, retry policies, exception bodies, response headers and conditional request behavior. Current default Feign exception mapping does not reproduce those extension points. Preserve sanitized errors and distinguish compatibility guarantees from deliberate transport differences; prevent retries from duplicating mutations.
+
+8. **Validate SDK compatibility against live ACS and supported SDK versions.**
+
+    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Verify explicit failure against older servers missing enriched metadata, and coordinate version negotiation with code review item 6. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
 
 ## Performance optimization
 

@@ -1,6 +1,5 @@
 package org.saidone.unrest.sdk;
 
-import com.google.protobuf.FieldMask;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -16,13 +15,13 @@ import org.saidone.unrest.client.NodeServiceClient;
 import org.springframework.http.ResponseEntity;
 
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Initial SDK 7.3.3 NodesApi implementation backed by the shared gRPC clients.
+ * Initial SDK 7.x NodesApi implementation backed by the shared gRPC clients.
  *
- * <p>Supports id/name projections for node reads and name-ascending child pages, and non-permanent deletion.
+ * <p>Supports default metadata snapshots and explicit projections for node reads and name-ascending child pages,
+ * and non-permanent deletion.
  * Other operations or options fail with a Feign 501 before repository work. This is a partial implementation,
  * not full REST semantic parity. The caller owns the clients, tickets and channels; no REST fallback occurs.
  */
@@ -30,34 +29,33 @@ import java.util.regex.Pattern;
 public final class GrpcNodesApi extends UnsupportedNodesApi {
 
     private static final Pattern NODE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|-root-|-my-|-shared-");
-    private static final Set<String> FIELDS = Set.of("id", "name");
 
     private final NodeServiceClient nodes;
     private final FileFolderServiceClient files;
 
-    /** SDK read with explicit id/name selection. Defaults requiring a full REST snapshot are not yet supported. */
+    /** SDK node read with default properties/aspects or explicit projection. */
     @Override public ResponseEntity<NodeEntry> getNode(String nodeId, List<String> include, String relativePath, List<String> fields) {
         val operation = "NodesApi#getNode";
         validateId(nodeId, operation);
-        val selected = selection(fields, operation);
-        if (present(include) || relativePath != null)
+        val selected = new SdkNodeSelection(fields, include, true, operation);
+        if (relativePath != null)
             throw SdkErrors.notImplemented(operation);
         try {
-            val node = nodes.getNode(nodeId);
-            return ResponseEntity.ok(new NodeEntry().entry(project(new Node(), node.getNodeRef(), node.getName(), selected)));
+            val node = nodes.getNode(nodeId, selected.mask());
+            return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e);
         }
     }
 
-    /** SDK page with explicit id/name selection; secured listing, exact totals and name-ascending order. */
+    /** SDK child page with basic metadata by default; properties/aspects are optional includes. */
     @Override public ResponseEntity<NodeChildAssociationPaging> listNodeChildren(String nodeId, Integer skipCount,
             Integer maxItems, List<String> orderBy, String where, List<String> include, String relativePath,
             Boolean includeSource, List<String> fields) {
         val operation = "NodesApi#listNodeChildren";
         validateId(nodeId, operation);
-        val selected = selection(fields, operation);
-        if (where != null || relativePath != null || present(include) || Boolean.TRUE.equals(includeSource)
+        val selected = new SdkNodeSelection(fields, include, false, operation);
+        if (where != null || relativePath != null || Boolean.TRUE.equals(includeSource)
                 || present(orderBy) && (orderBy.size() != 1 || orderBy.get(0) == null
                 || !(orderBy.get(0).equalsIgnoreCase("name") || orderBy.get(0).equalsIgnoreCase("name ASC"))))
             throw SdkErrors.notImplemented(operation);
@@ -65,14 +63,11 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         val maximum = maxItems == null ? 100 : maxItems;
         if (skip < 0 || maximum < 1 || maximum > 1000 || skip > Integer.MAX_VALUE - maximum)
             throw SdkErrors.invalid(operation);
-        val mask = FieldMask.newBuilder();
-        if (selected.contains("name"))
-            mask.addPaths("name");
         try {
-            val page = files.list(nodeId, skip, maximum, true, mask.build());
+            val page = files.list(nodeId, skip, maximum, true, selected.mask());
             val list = new NodeChildAssociationPagingList();
             for (val node : page.getEntriesList()) {
-                val projected = project(new NodeChildAssociation(), node.getNodeRef(), node.getName(), selected);
+                val projected = SdkNodeMapper.map(new NodeChildAssociation(), node, selected, false, operation);
                 list.addEntriesItem(new NodeChildAssociationEntry().entry(projected));
             }
             if (page.getEntriesCount() == 0)
@@ -107,24 +102,8 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             throw SdkErrors.invalid(operation);
     }
 
-    private static Set<String> selection(List<String> fields, String operation) {
-        if (fields == null || fields.isEmpty())
-            throw SdkErrors.notImplemented(operation);
-        for (val field : fields)
-            if (field == null || !FIELDS.contains(field))
-                throw SdkErrors.notImplemented(operation);
-        return Set.copyOf(fields);
-    }
-
     private static boolean present(List<?> values) {
         return values != null && !values.isEmpty();
     }
 
-    private static <T extends Node> T project(T target, String reference, String name, Set<String> selected) {
-        if (selected.contains("id"))
-            target.setId(reference.substring(reference.lastIndexOf('/') + 1));
-        if (selected.contains("name"))
-            target.setName(name);
-        return target;
-    }
 }

@@ -1,0 +1,84 @@
+package org.saidone.unrest.sdk;
+
+import org.alfresco.core.model.ContentInfo;
+import org.alfresco.core.model.Node;
+import org.alfresco.core.model.UserInfo;
+import org.saidone.unrest.api.NodeUser;
+import org.saidone.unrest.api.Property;
+import org.saidone.unrest.api.PropertyValue;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Maps typed repository metadata to original SDK DTOs without inventing fields absent in the representation. */
+final class SdkNodeMapper {
+    private SdkNodeMapper() {}
+    private static final DateTimeFormatter PROPERTY_DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSZ").withZone(ZoneOffset.UTC);
+
+    static <T extends Node> T map(T target, org.saidone.unrest.api.Node node, SdkNodeSelection selection, boolean single, String operation) {
+        if (selection.selected("id")) target.setId(id(node.getNodeRef()));
+        if (selection.selected("name")) target.setName(node.getName());
+        if (selection.selected("parentId") && !node.getParentRef().isEmpty()) target.setParentId(id(node.getParentRef()));
+        if (!selection.needsMetadata()) return target;
+        if (!node.hasMetadata()) throw SdkErrors.notImplemented(operation); // Do not fake a full response from an older server.
+        var metadata = node.getMetadata();
+        if (selection.selected("nodeType")) target.setNodeType(metadata.getNodeType());
+        if (selection.selected("isFile")) target.setIsFile(metadata.getIsFile());
+        if (selection.selected("isFolder")) target.setIsFolder(metadata.getIsFolder());
+        if (selection.selected("createdAt") && metadata.hasCreatedMillis()) target.setCreatedAt(date(metadata.getCreatedMillis()));
+        if (selection.selected("modifiedAt") && metadata.hasModifiedMillis()) target.setModifiedAt(date(metadata.getModifiedMillis()));
+        if (selection.selected("createdByUser") && metadata.hasCreatedBy()) target.setCreatedByUser(user(metadata.getCreatedBy()));
+        if (selection.selected("modifiedByUser") && metadata.hasModifiedBy()) target.setModifiedByUser(user(metadata.getModifiedBy()));
+        if (selection.selected("content") && metadata.hasContent()) {
+            var content = metadata.getContent();
+            var value = new ContentInfo().mimeType(content.getMimetype()).sizeInBytes(content.getSize());
+            if (!content.getEncoding().isEmpty()) value.encoding(content.getEncoding());
+            if (!metadata.getMimetypeName().isEmpty()) value.mimeTypeName(metadata.getMimetypeName());
+            target.setContent(value);
+        }
+        if (selection.selected("aspectNames") && selection.aspects && metadata.getAspectsCount() > 0)
+            target.setAspectNames(metadata.getAspectsList());
+        if (selection.selected("properties") && selection.properties) {
+            var properties = new LinkedHashMap<String, Object>();
+            metadata.getPropertiesMap().forEach((name, value) -> {
+                if (selection.includeProperty(name, single)) {
+                    var mapped = property(value, operation);
+                    if (mapped != null && !mapped.equals("")) properties.put(name, mapped);
+                }
+            });
+            metadata.getUserPropertiesMap().forEach((name, value) -> {
+                if (selection.includeProperty(name, single)) properties.put(name, Map.of("id", value.getId(), "displayName", value.getDisplayName()));
+            });
+            if (!properties.isEmpty()) target.setProperties(properties);
+        }
+        return target;
+    }
+    private static String id(String ref) { return ref.substring(ref.lastIndexOf('/') + 1); }
+    private static OffsetDateTime date(long millis) { return Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC); }
+    private static UserInfo user(NodeUser value) { return new UserInfo().id(value.getId()).displayName(value.getDisplayName()); }
+    private static Object property(Property value, String operation) {
+        if (value.getMultiValued()) return value.getValuesList().stream().map(item -> scalar(item, operation)).toList();
+        return value.getValuesCount() == 0 ? null : scalar(value.getValues(0), operation);
+    }
+    private static Object scalar(PropertyValue value, String operation) {
+        return switch (value.getValueCase()) {
+            case STRING_VALUE -> value.getStringValue();
+            case INTEGER_VALUE -> integer(value.getIntegerValue());
+            case DOUBLE_VALUE -> value.getDoubleValue();
+            case BOOLEAN_VALUE -> value.getBooleanValue();
+            case TIMESTAMP_MILLIS -> PROPERTY_DATE.format(Instant.ofEpochMilli(value.getTimestampMillis()));
+            case NODE_REF_VALUE -> value.getNodeRefValue();
+            case QNAME_VALUE -> value.getQnameValue();
+            case NULL_VALUE, VALUE_NOT_SET -> null;
+            case CONTENT_VALUE -> throw SdkErrors.notImplemented(operation);
+        };
+    }
+    private static Number integer(long value) {
+        if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) return Integer.valueOf((int) value);
+        return Long.valueOf(value);
+    }
+}

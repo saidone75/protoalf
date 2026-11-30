@@ -99,16 +99,16 @@ final class NodeMapper {
          */
         Node map(FileInfo file) {
             val ref = file.getNodeRef();
-            val properties = fields.properties() || fields.name() ? file.getProperties() : Map.<QName, Serializable>of();
-            return snapshotBuilder(ref, fields.type() ? file.getType() : null, properties,
+            val properties = fields.properties() || fields.name() || fields.metadata() ? file.getProperties() : Map.<QName, Serializable>of();
+            return snapshotBuilder(ref, fields.type() || fields.metadata() ? file.getType() : null, properties,
                     fields.parent() ? parent(ref, readableParents) : null, fields).build();
         }
     }
 
     /** Maps only selected fields; name-only queries avoid reading and converting every property. */
     Node map(NodeRef ref, NodeFields fields) {
-        val properties = fields.properties() ? nodes.getProperties(ref) : Map.<QName, Serializable>of();
-        val result = snapshotBuilder(ref, fields.type() ? nodes.getType(ref) : null, properties,
+        val properties = fields.properties() || fields.metadata() ? nodes.getProperties(ref) : Map.<QName, Serializable>of();
+        val result = snapshotBuilder(ref, fields.type() || fields.metadata() ? nodes.getType(ref) : null, properties,
                 fields.parent() ? parent(ref) : null, fields);
         if (fields.name() && !fields.properties()) {
             val name = nodes.getProperty(ref, ContentModel.PROP_NAME);
@@ -151,6 +151,8 @@ final class NodeMapper {
             nodes.getAspects(ref).stream().map(QName::toString).sorted().forEach(result::addAspects);
         if (fields.properties())
             properties.forEach((key, value) -> result.putProperties(key.toString(), property(value)));
+        if (fields.metadata())
+            result.setMetadata(new NodeReadMetadata(services).map(ref, type, properties));
         return result;
     }
 

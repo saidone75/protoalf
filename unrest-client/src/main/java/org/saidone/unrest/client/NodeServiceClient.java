@@ -1,5 +1,7 @@
 package org.saidone.unrest.client;
 
+import com.google.protobuf.FieldMask;
+
 import io.grpc.*;
 import lombok.val;
 import org.saidone.unrest.api.*;
@@ -142,6 +144,11 @@ public class NodeServiceClient {
      */
     public Node getNode(String nodeRef) {
         return support.call(stub, s -> s.getNode(GetNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
+    }
+
+    /** Reads explicitly selected node fields; an empty mask returns identity only. */
+    public Node getNode(String nodeRef, FieldMask fields) {
+        return support.call(stub, s -> s.getNode(GetNodeRequest.newBuilder().setNodeRef(nodeRef).setFields(fields).build()));
     }
 
     /**

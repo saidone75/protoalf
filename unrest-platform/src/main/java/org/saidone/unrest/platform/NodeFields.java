@@ -13,11 +13,11 @@ import java.util.List;
 @Accessors(fluent = true)
 class NodeFields {
 
-    boolean name, type, aspects, properties, parent;
+    boolean name, type, aspects, properties, parent, metadata;
 
-    private static final Set<String> PATHS = Set.of("node_ref", "name", "type", "aspects", "properties", "parent_ref");
-    static final NodeFields FULL = new NodeFields(true, true, true, true, true);
-    static final NodeFields DEFAULT = new NodeFields(true, true, false, true, false);
+    private static final Set<String> PATHS = Set.of("node_ref", "name", "type", "aspects", "properties", "parent_ref", "metadata");
+    static final NodeFields FULL = new NodeFields(true, true, true, true, true, false);
+    static final NodeFields DEFAULT = new NodeFields(true, true, false, true, false, false);
 
     /** Null selects name/type/properties; an explicit empty mask requests identity only. */
     static NodeFields from(FieldMask mask) {
@@ -27,7 +27,7 @@ class NodeFields {
             return FULL;
         val paths = Set.copyOf(mask.getPathsList());
         if (!PATHS.containsAll(paths))
-            throw new IllegalArgumentException("fields must contain Node fields: node_ref, name, type, aspects, properties, parent_ref; or a single *");
-        return new NodeFields(paths.contains("name"), paths.contains("type"), paths.contains("aspects"), paths.contains("properties"), paths.contains("parent_ref"));
+            throw new IllegalArgumentException("fields must contain Node fields: node_ref, name, type, aspects, properties, parent_ref, metadata; or a single *");
+        return new NodeFields(paths.contains("name"), paths.contains("type"), paths.contains("aspects"), paths.contains("properties"), paths.contains("parent_ref"), paths.contains("metadata"));
     }
 }

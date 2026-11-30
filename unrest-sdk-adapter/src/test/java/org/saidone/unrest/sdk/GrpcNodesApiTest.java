@@ -40,6 +40,8 @@ class GrpcNodesApiTest {
     private Server server;
     private ManagedChannel channel;
     private NodesApi api;
+    private final AtomicReference<GetNodeRequest> reading = new AtomicReference<>();
+    private boolean legacy;
     private boolean empty;
     private long total = 21;
 
@@ -51,12 +53,12 @@ class GrpcNodesApiTest {
 
                     @Override public void getNode(GetNodeRequest request, StreamObserver<Node> observer) {
                         calls.incrementAndGet();
+                        reading.set(request);
                         if (failure.get() != null) {
                             observer.onError(failure.get().withDescription("private-detail").asRuntimeException());
                             return;
                         }
-                        observer.onNext(Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("file.txt")
-                                .setType("{uri}content").addAspects("{uri}aspect").setParentRef("workspace://SpacesStore/parent").build());
+                        observer.onNext(snapshot());
                         observer.onCompleted();
                     }
 
@@ -77,7 +79,7 @@ class GrpcNodesApiTest {
                         listing.set(request);
                         val page = ListChildrenResponse.newBuilder().setTotalItems(total).setHasMoreItems(!empty);
                         if (!empty)
-                            page.addEntries(Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("file.txt"));
+                            page.addEntries(snapshot());
                         observer.onNext(page.build());
                         observer.onCompleted();
                     }
@@ -94,6 +96,100 @@ class GrpcNodesApiTest {
             channel.shutdownNow();
         if (server != null)
             server.shutdownNow();
+    }
+
+    private Node snapshot() {
+        val builder = Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("file.txt")
+                .setType("{uri}content").addAspects("{uri}aspect").setParentRef("workspace://SpacesStore/parent");
+        if (!legacy) builder.setMetadata(NodeMetadata.newBuilder().setNodeType("custom:document").setIsFile(true)
+                .setCreatedMillis(0).setModifiedMillis(1000)
+                .setCreatedBy(NodeUser.newBuilder().setId("alice").setDisplayName("Alice Example"))
+                .setModifiedBy(NodeUser.newBuilder().setId("bob").setDisplayName("Bob Example"))
+                .setContent(ContentMetadata.newBuilder().setMimetype("text/plain").setEncoding("UTF-8").setSize(12))
+                .setMimetypeName("Plain Text").addAspects("cm:titled")
+                .putProperties("cm:title", org.saidone.unrest.client.Properties.text("Title"))
+                .putProperties("custom:count", org.saidone.unrest.client.Properties.integer(5))
+                .putProperties("custom:tags", org.saidone.unrest.client.Properties.texts("a", "b"))
+                .putProperties("custom:emptyList", org.saidone.unrest.client.Properties.texts())
+                .putProperties("custom:date", org.saidone.unrest.client.Properties.timestamp(java.time.Instant.EPOCH))
+                .putUserProperties("cm:owner", NodeUser.newBuilder().setId("alice").setDisplayName("Alice Example").build()));
+        return builder.build();
+    }
+
+    @Test
+    void defaultSingleReadsIncludeCompleteMetadataAndEmptyFieldsUseDefaults() throws Exception {
+        val node = api.getNode("doc", null, null, null).getBody().getEntry();
+        assertEquals("custom:document", node.getNodeType());
+        assertTrue(node.isIsFile());
+        assertFalse(node.isIsFolder());
+        assertEquals(java.time.OffsetDateTime.parse("1970-01-01T00:00:00Z"), node.getCreatedAt());
+        assertEquals("Alice Example", node.getCreatedByUser().getDisplayName());
+        assertEquals("bob", node.getModifiedByUser().getId());
+        assertEquals("parent", node.getParentId());
+        assertEquals("Plain Text", node.getContent().getMimeTypeName());
+        assertEquals(12L, node.getContent().getSizeInBytes());
+        assertEquals(List.of("cm:titled"), node.getAspectNames());
+        val properties = assertInstanceOf(Map.class, node.getProperties());
+        assertEquals("Title", properties.get("cm:title"));
+        assertEquals(5, properties.get("custom:count"));
+        assertEquals(List.of("a", "b"), properties.get("custom:tags"));
+        assertEquals(List.of(), properties.get("custom:emptyList"));
+        assertEquals("1970-01-01T00:00:00.000+0000", properties.get("custom:date"));
+        assertEquals(Map.of("id", "alice", "displayName", "Alice Example"), properties.get("cm:owner"));
+        assertEquals(node, api.getNode("doc", List.of(), null, List.of()).getBody().getEntry());
+        val json = new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        assertEquals(node, json.readValue(json.writeValueAsString(node), org.alfresco.core.model.Node.class));
+        assertEquals(Set.of("name", "parent_ref", "metadata"), Set.copyOf(reading.get().getFields().getPathsList()));
+    }
+
+    @Test
+    void listingDefaultsAndIncludesFollowDifferentRepresentationRulesFromSingleReads() {
+        val minimal = api.listNodeChildren("parent", null, null, null, null, null, null, null, null).getBody().getList().getEntries().get(0).getEntry();
+        assertTrue(minimal.isIsFile());
+        assertNull(minimal.getProperties());
+        assertNull(minimal.getAspectNames());
+        val full = api.listNodeChildren("parent", null, null, null, null, List.of("properties,aspectNames"), null, null, null).getBody().getList().getEntries().get(0).getEntry();
+        assertNotNull(full.getProperties());
+        assertEquals(List.of("cm:titled"), full.getAspectNames());
+        val propertyOnly = api.listNodeChildren("parent", null, null, null, null, List.of("cm:title"), null, null, List.of("properties")).getBody().getList().getEntries().get(0).getEntry();
+        assertEquals(Map.of("cm:title", "Title"), propertyOnly.getProperties());
+        assertNull(propertyOnly.getId());
+        val notIncluded = api.listNodeChildren("parent", null, null, null, null, null, null, null, List.of("properties")).getBody().getList().getEntries().get(0).getEntry();
+        assertNull(notIncluded.getProperties());
+        assertEquals(0, listing.get().getFields().getPathsCount());
+    }
+
+    @Test
+    void explicitSelectionsCombineAndIdNameReadsUseMinimalBackendMasks() {
+        val projected = api.getNode("doc", List.of("properties"), null, List.of("id,name", "createdAt,properties")).getBody().getEntry();
+        assertEquals("doc", projected.getId());
+        assertNotNull(projected.getCreatedAt());
+        assertNotNull(projected.getProperties());
+        assertNull(projected.getContent());
+        assertNull(projected.getNodeType());
+        api.getNode("doc", null, null, List.of("id"));
+        assertTrue(reading.get().hasFields());
+        assertEquals(0, reading.get().getFields().getPathsCount());
+        api.getNode("doc", null, null, List.of("name"));
+        assertEquals(List.of("name"), reading.get().getFields().getPathsList());
+    }
+
+    @Test
+    void unknownFieldsAreIgnoredLikeTheRestBeanFilter() {
+        val emptyDto = api.getNode("doc", null, null, List.of("notAField")).getBody().getEntry();
+        assertEquals(new org.alfresco.core.model.Node(), emptyDto);
+        assertEquals(0, reading.get().getFields().getPathsCount());
+        val mixed = api.getNode("doc", List.of(), null, List.of("id", "notAField", "id")).getBody().getEntry();
+        assertEquals("doc", mixed.getId());
+        assertNull(mixed.getName());
+        assertEquals(api.getNode("doc", null, null, null), api.getNode("doc", List.of(""), null, List.of("")));
+    }
+
+    @Test
+    void olderServersCannotSilentlyReturnIncompleteDefaultSnapshots() {
+        legacy = true;
+        assert501(() -> api.getNode("doc", null, null, null));
+        assertEquals("doc", api.getNode("doc", null, null, List.of("id")).getBody().getEntry().getId());
     }
 
     @Test
@@ -145,11 +241,9 @@ class GrpcNodesApiTest {
 
     @Test
     void unsupportedOptionsFailBeforeRepositoryWorkAndNeverFallBackToRest() {
-        assert501(() -> api.getNode("doc", null, null, null));
-        assert501(() -> api.getNode("doc", null, null, List.of()));
         assert501(() -> api.getNode("doc", List.of("permissions"), null, List.of("id")));
         assert501(() -> api.getNode("doc", null, "child", List.of("id")));
-        assert501(() -> api.getNode("doc", null, null, List.of("properties")));
+        assert501(() -> api.getNode("doc", null, null, List.of("path")));
         assert501(() -> api.deleteNode("doc", true));
         assert501(() -> api.listNodeChildren("doc", 0, 100, List.of("name DESC"), null, null, null, false, List.of("id")));
         assert501(() -> api.listNodeChildren("doc", 0, 100, null, "(isFile=true)", null, null, false, List.of("id")));
