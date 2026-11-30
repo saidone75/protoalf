@@ -1,0 +1,120 @@
+package org.saidone.unrest.example;
+
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
+import io.grpc.stub.StreamObserver;
+import lombok.val;
+import org.alfresco.core.handler.NodesApi;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.saidone.unrest.api.*;
+import org.saidone.unrest.sdk.GrpcNodesApi;
+import org.springframework.boot.Banner;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ExampleApplicationTest {
+
+    private final AtomicInteger logins = new AtomicInteger();
+    private final AtomicInteger nodeReads = new AtomicInteger();
+    private final AtomicInteger searches = new AtomicInteger();
+    private final AtomicReference<ListChildrenRequest> listing = new AtomicReference<>();
+    private Server server;
+
+    @BeforeEach
+    void repository() throws Exception {
+        server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .addService(new AuthenticationServiceGrpc.AuthenticationServiceImplBase() {
+
+                    @Override public void authenticate(LoginRequest request, StreamObserver<LoginResponse> response) {
+                        logins.incrementAndGet();
+                        response.onNext(LoginResponse.newBuilder().setTicket("test-ticket").build());
+                        response.onCompleted();
+                    }
+                })
+                .addService(new NodeServiceGrpc.NodeServiceImplBase() {
+
+                    @Override public void getNode(GetNodeRequest request, StreamObserver<Node> response) {
+                        nodeReads.incrementAndGet();
+                        response.onNext(Node.newBuilder().setNodeRef("workspace://SpacesStore/root").setName("Company Home").build());
+                        response.onCompleted();
+                    }
+                })
+                .addService(new FileFolderServiceGrpc.FileFolderServiceImplBase() {
+
+                    @Override public void list(ListChildrenRequest request, StreamObserver<ListChildrenResponse> response) {
+                        listing.set(request);
+                        response.onNext(ListChildrenResponse.newBuilder().addEntries(document()).setTotalItems(1).build());
+                        response.onCompleted();
+                    }
+                })
+                .addService(new SearchServiceGrpc.SearchServiceImplBase() {
+
+                    @Override public void query(SearchRequest request, StreamObserver<SearchResponse> response) {
+                        searches.incrementAndGet();
+                        response.onNext(SearchResponse.newBuilder().addEntries(document()).setTotalItems(1).build());
+                        response.onCompleted();
+                    }
+                }).build().start();
+    }
+
+    @AfterEach
+    void close() {
+        if (server != null)
+            server.shutdownNow();
+    }
+
+    @Test
+    void sdkProfileUsesOriginalStarterAndGrpcAdapterWithoutContactingRest() {
+        ManagedChannel channel;
+        try (val context = start("sdk")) {
+            assertInstanceOf(GrpcNodesApi.class, context.getBean(NodesApi.class));
+            assertEquals(1, nodeReads.get());
+            assertEquals(0, searches.get());
+            assertEquals(1, logins.get());
+            assertEquals("root", listing.get().getNodeRef());
+            assertEquals(10, listing.get().getMaxItems());
+            assertEquals(List.of("name"), listing.get().getFields().getPathsList());
+            assertTrue(listing.get().getCountTotal());
+            channel = context.getBean(ManagedChannel.class);
+        }
+        assertTrue(channel.isShutdown());
+    }
+
+    @Test
+    void defaultProfileKeepsTheDirectClientExampleAndClosesItsSharedChannel() {
+        ManagedChannel channel;
+        try (val context = start("grpc")) {
+            assertTrue(context.getBeansOfType(NodesApi.class).isEmpty());
+            assertEquals(0, nodeReads.get());
+            assertEquals(1, searches.get());
+            assertEquals(1, logins.get());
+            assertEquals("-root-", listing.get().getNodeRef());
+            assertEquals(100, listing.get().getMaxItems());
+            channel = context.getBean(ManagedChannel.class);
+        }
+        assertTrue(channel.isShutdown());
+    }
+
+    private ConfigurableApplicationContext start(String profile) {
+        return new SpringApplicationBuilder(ExampleApplication.class).profiles(profile)
+                .web(WebApplicationType.NONE).bannerMode(Banner.Mode.OFF).run(
+                        "--alfresco.host=127.0.0.1", "--alfresco.port=" + server.getPort(),
+                        "--alfresco.trust-certificate=", "--alfresco.username=test", "--alfresco.password=test",
+                        "--content.service.url=http://127.0.0.1:1", "--logging.level.root=WARN");
+    }
+
+    private static Node document() {
+        return Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("file.txt").build();
+    }
+}

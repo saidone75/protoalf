@@ -12,7 +12,7 @@ Work in progress.
 - `unrest-client`: one Java client per repository service, sharing ticket authentication and streaming support.
 - `unrest-sdk-adapter`: initial Alfresco SDK 7.3.3 adapter ([coverage and setup](doc/SDK-ADAPTER.md)).
 - `unrest-mcp`: Spring AI MCP server using the gRPC client.
-- `unrest-examples`: Spring Boot example application using the Java client.
+- `unrest-examples`: Spring Boot examples for direct gRPC and SDK usage ([run instructions](unrest-examples/README.md)).
 
 The shared contract is in [`proto/unrest/v1/alfresco.proto`](proto/unrest/v1/alfresco.proto).
 API details are in the [Javadoc](https://saidone75.github.io/unrest-alfresco/javadoc/).

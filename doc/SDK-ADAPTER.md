@@ -28,6 +28,8 @@ unrest:
     enabled: true
 ```
 
+A complete runnable setup using the real SDK starter is available in [unrest-examples](../unrest-examples/README.md). Its `sdk` profile includes the shared client beans, YAML settings and original `NodesApi` calls; the default profile retains the direct gRPC example.
+
 The auto-configuration replaces SDK `*ApiClient` bean products in place, preserving their Spring names, qualifiers and primary metadata. `NodesApi` and `NodesApiClient` injections therefore resolve the same gRPC adapter without registering a competing client. Other SDK API clients become explicit 501 clients until implemented. Missing required shared gRPC clients fail startup; they do not cause a REST fallback. In the default disabled mode, existing SDK beans are untouched.
 
 Existing SDK calls use the same signatures:
