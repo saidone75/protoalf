@@ -1,4 +1,5 @@
-org.saidone.protoalf.client
-org.saidone.protoalf.example
-org.saidone.protoalf.mcp
-org.saidone.protoalf.platform
+org.saidone.unrest.client
+org.saidone.unrest.example
+org.saidone.unrest.mcp
+org.saidone.unrest.platform
+org.saidone.unrest.sdk

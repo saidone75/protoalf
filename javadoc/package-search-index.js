@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"org.saidone.protoalf.client"},{"l":"org.saidone.protoalf.example"},{"l":"org.saidone.protoalf.mcp"},{"l":"org.saidone.protoalf.platform"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"org.saidone.unrest.client"},{"l":"org.saidone.unrest.example"},{"l":"org.saidone.unrest.mcp"},{"l":"org.saidone.unrest.platform"},{"l":"org.saidone.unrest.sdk"}];updateSearchResults();
