@@ -2,7 +2,7 @@
 
 Opt-in, read-only end-to-end benchmark in the client's test sources. It is not packaged in the client JAR and does not run during normal Maven tests or CI. The ordinary `*Test` classes verify the harness against local fake HTTP/gRPC servers; their timings are not ACS performance results.
 
-The low-level runner requires JDK 21+, Maven and a running ACS instance with the matching protoalf platform module. It does not start Docker, create/edit/delete fixture nodes, or clear caches. The automated wrapper below handles Docker lifecycle and download fixtures.
+The low-level runner requires JDK 21+, Maven and a running ACS instance with the matching UnRest platform module. It does not start Docker, create/edit/delete fixture nodes, or clear caches. The automated wrapper below handles Docker lifecycle and download fixtures.
 
 ## Automated Docker regression run
 
@@ -92,8 +92,8 @@ export BENCH_GRPC_HOST=localhost
 export BENCH_GRPC_PORT=9090
 
 # Use the current stack's CA, rather than an unrelated example certificate.
-docker compose -f docker/docker-compose.yml exec -T acs cat /grpc-certs/ca.crt > /tmp/protoalf-benchmark-ca.crt
-export BENCH_GRPC_CA=/tmp/protoalf-benchmark-ca.crt
+docker compose -f docker/docker-compose.yml exec -T acs cat /grpc-certs/ca.crt > /tmp/unrest-benchmark-ca.crt
+export BENCH_GRPC_CA=/tmp/unrest-benchmark-ca.crt
 ```
 
 `BENCH_GRPC_AUTHORITY` optionally overrides the verified TLS hostname. A missing/empty CA selects plaintext, which the platform accepts only on loopback. HTTPS REST endpoints use the JDK trust store. The default stack uses plaintext REST and TLS gRPC: record this difference when interpreting results.

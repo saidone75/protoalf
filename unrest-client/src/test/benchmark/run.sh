@@ -9,4 +9,4 @@ mvn -q -f unrest-client/pom.xml org.apache.maven.plugins:maven-dependency-plugin
 BENCH_GIT_REVISION=$(git rev-parse HEAD)
 export BENCH_GIT_REVISION
 benchmark_classpath="unrest-client/target/test-classes:unrest-client/target/classes:$(cat unrest-client/target/benchmark-classpath.txt)"
-exec java -cp "$benchmark_classpath" org.saidone.protoalf.client.benchmark.RepositoryBenchmark "$@"
+exec java -cp "$benchmark_classpath" org.saidone.unrest.client.benchmark.RepositoryBenchmark "$@"

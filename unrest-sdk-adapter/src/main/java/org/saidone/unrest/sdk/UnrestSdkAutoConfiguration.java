@@ -1,0 +1,70 @@
+package org.saidone.unrest.sdk;
+
+import lombok.val;
+
+import org.alfresco.core.handler.NodesApiClient;
+import org.saidone.unrest.client.FileFolderServiceClient;
+import org.saidone.unrest.client.NodeServiceClient;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.util.ClassUtils;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+
+/**
+ * Opt-in replacement of the SDK's NodesApiClient bean, preserving its name, qualifiers and primary metadata.
+ *
+ * <p>Provide shared NodeServiceClient and FileFolderServiceClient beans and set unrest.sdk.enabled=true.
+ * The original Feign targets are never called. Other SDK API clients return explicit Feign 501 responses.
+ * Authentication is supplied by the shared gRPC clients, not copied from Feign interceptors.
+ */
+@AutoConfiguration(afterName = "org.alfresco.rest.sdk.config.AlfrescoRestApiAutoConfiguration")
+@ConditionalOnClass(NodesApiClient.class)
+@ConditionalOnProperty(prefix = "unrest.sdk", name = "enabled", havingValue = "true")
+public class UnrestSdkAutoConfiguration {
+
+    /** Providers defer client creation until the regular SDK bean is post-processed. */
+    @Bean
+    static BeanPostProcessor unrestSdkNodesApiPostProcessor(ObjectProvider<NodeServiceClient> nodes,
+            ObjectProvider<FileFolderServiceClient> files) {
+        return new BeanPostProcessor() {
+
+            @Override public Object postProcessAfterInitialization(Object bean, String beanName) {
+                if (bean instanceof NodesApiClient && !(bean instanceof GrpcNodesApi))
+                    return new GrpcNodesApi(nodes.getObject(), files.getObject());
+                if (bean instanceof GrpcNodesApi || Proxy.isProxyClass(bean.getClass())
+                        && Proxy.getInvocationHandler(bean) instanceof UnsupportedSdkClient)
+                    return bean;
+                val interfaces = ClassUtils.getAllInterfacesForClassAsSet(bean.getClass()).stream()
+                        .filter(type -> type.getName().startsWith("org.alfresco.")
+                                && type.getName().contains(".handler.") && type.getSimpleName().endsWith("ApiClient"))
+                        .toArray(Class<?>[]::new);
+                if (interfaces.length > 0)
+                    return Proxy.newProxyInstance(bean.getClass().getClassLoader(), interfaces, new UnsupportedSdkClient());
+                return bean;
+            }
+        };
+    }
+
+    private static final class UnsupportedSdkClient implements InvocationHandler {
+
+        @Override public Object invoke(Object proxy, Method method, Object[] arguments) {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "toString" -> "UnRest SDK client (not implemented)";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == arguments[0];
+                    default ->
+                        throw new IllegalStateException("Unknown Object method");
+                };
+            }
+            throw SdkErrors.notImplemented(method.getDeclaringClass().getSimpleName() + "#" + method.getName());
+        }
+    }
+}

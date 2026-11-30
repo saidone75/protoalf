@@ -1,0 +1,16 @@
+# SDK example: original NodesApi beans are replaced by the UnRest adapter.
+unrest:
+  sdk:
+    enabled: true
+
+example:
+  node-ref: -root-
+
+# Required to construct SDK clients. Their REST targets are not invoked in adapter mode.
+content:
+  service:
+    url: http://localhost:8080
+    security:
+      basicAuth:
+        username: ${alfresco.username}
+        password: ${alfresco.password}

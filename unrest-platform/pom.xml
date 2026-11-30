@@ -136,19 +136,19 @@
                             <relocations>
                                 <relocation>
                                     <pattern>io.grpc</pattern>
-                                    <shadedPattern>org.saidone.protoalf.platform.internal.grpc</shadedPattern>
+                                    <shadedPattern>org.saidone.unrest.platform.internal.grpc</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.google.protobuf</pattern>
-                                    <shadedPattern>org.saidone.protoalf.platform.internal.protobuf</shadedPattern>
+                                    <shadedPattern>org.saidone.unrest.platform.internal.protobuf</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.google.common</pattern>
-                                    <shadedPattern>org.saidone.protoalf.platform.internal.guava</shadedPattern>
+                                    <shadedPattern>org.saidone.unrest.platform.internal.guava</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>io.perfmark</pattern>
-                                    <shadedPattern>org.saidone.protoalf.platform.internal.perfmark</shadedPattern>
+                                    <shadedPattern>org.saidone.unrest.platform.internal.perfmark</shadedPattern>
                                 </relocation>
                             </relocations>
                             <filters>
