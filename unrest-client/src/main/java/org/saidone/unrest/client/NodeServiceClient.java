@@ -205,12 +205,18 @@ public class NodeServiceClient {
         support.call(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
     }
 
+    /** Deletes a node without retrying the request after a failure. */
+    public void deleteNodeOnce(String nodeRef) {
+        support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
+    }
+
     private static NodeRefRequest nodeRef(String nodeRef) {
         return NodeRefRequest.newBuilder().setNodeRef(nodeRef).build();
     }
+
     /** Applies a mutation and returns the selected fields from its transaction. */
     public Node updateNodeProjected(UpdateNodeRequest request) {
-        return support.call(stub, s -> s.updateNodeProjected(request));
+        return support.callOnce(stub, s -> s.updateNodeProjected(request));
     }
 
 }

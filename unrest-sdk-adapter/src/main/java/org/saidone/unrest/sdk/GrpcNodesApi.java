@@ -1,6 +1,7 @@
 package org.saidone.unrest.sdk;
 
 import io.grpc.StatusRuntimeException;
+import feign.codec.ErrorDecoder;
 import org.saidone.unrest.api.ListNavigation;
 import lombok.AllArgsConstructor;
 import lombok.val;
@@ -59,6 +60,12 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
     private final NodeServiceClient nodes;
     private final FileFolderServiceClient files;
     private final ContentServiceClient contents;
+    private final ErrorDecoder errorDecoder;
+
+    /** Uses the default Feign error mapping. */
+    public GrpcNodesApi(NodeServiceClient nodes, FileFolderServiceClient files, ContentServiceClient contents) {
+        this(nodes, files, contents, null);
+    }
 
     /** Creates a metadata-only adapter. Supply the content client to enable content operations. */
     public GrpcNodesApi(NodeServiceClient nodes, FileFolderServiceClient files) {
@@ -77,7 +84,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
                 throw SdkErrors.notImplemented(operation);
             return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
         } catch (StatusRuntimeException e) {
-            throw SdkErrors.from(operation, e);
+            throw SdkErrors.from(operation, e, errorDecoder);
         }
     }
 
@@ -117,7 +124,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             list.pagination(pagination);
             return ResponseEntity.ok(new NodeChildAssociationPaging()._list(list));
         } catch (StatusRuntimeException e) {
-            throw SdkErrors.from(operation, e);
+            throw SdkErrors.from(operation, e, errorDecoder);
         }
     }
 
@@ -128,10 +135,10 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         if (Boolean.TRUE.equals(permanent))
             throw SdkErrors.notImplemented(operation);
         try {
-            nodes.deleteNode(nodeId);
+            nodes.deleteNodeOnce(nodeId);
             return ResponseEntity.noContent().build();
         } catch (StatusRuntimeException e) {
-            throw SdkErrors.from(operation, e);
+            throw SdkErrors.from(operation, e, errorDecoder);
         }
     }
 
@@ -199,11 +206,11 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         return mutation(() -> SdkNodeMapper.map(new Node(), files.moveProjected(request.build()), selected, true, operation), operation, 200);
     }
 
-    private static ResponseEntity<NodeEntry> mutation(Supplier<Node> call, String operation, int status) {
+    private ResponseEntity<NodeEntry> mutation(Supplier<Node> call, String operation, int status) {
         try {
             return ResponseEntity.status(status).body(new NodeEntry().entry(call.get()));
         } catch (StatusRuntimeException e) {
-            throw SdkErrors.from(operation, e);
+            throw SdkErrors.from(operation, e, errorDecoder);
         }
     }
 
@@ -253,7 +260,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
                         throw SdkErrors.notImplemented(operation);
                     val length = info.getRangeLength();
                     if (length == 0)
-                        throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? "bytes */" + size : null);
+                        throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? "bytes */" + size : null, errorDecoder);
                     val start = info.getRangeOffset();
                     headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + (start + length - 1) + "/" + size);
                     headers.setContentLength(length);
@@ -266,7 +273,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
                     stream.close();
             }
         } catch (StatusRuntimeException e) {
-            throw SdkErrors.from(operation, e);
+            throw SdkErrors.from(operation, e, errorDecoder);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot close SDK download", e);
         }
@@ -286,7 +293,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             val node = contents.replaceContent(nodeId, "", "", new ByteArrayInputStream(body));
             return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
         } catch (StatusRuntimeException e) {
-            throw SdkErrors.from(operation, e);
+            throw SdkErrors.from(operation, e, errorDecoder);
         }
     }
 

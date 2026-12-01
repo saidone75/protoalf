@@ -37,6 +37,18 @@ final class ClientCallSupport {
         }
     }
 
+    /** Executes a mutation once and discards a rejected ticket for the next operation. */
+    <S extends AbstractStub<S>, T> T callOnce(S service, Function<S, T> rpc) {
+        val ticket = ticket();
+        try {
+            return rpc.apply(authenticated(service, ticket));
+        } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() == Status.Code.UNAUTHENTICATED)
+                invalidate(ticket);
+            throw e;
+        }
+    }
+
     /** Adds authentication and a fresh per-call deadline while retaining the supplied stub's other options. */
     <S extends AbstractStub<S>> S authenticated(S service, String ticket) {
         return service.withInterceptors(ticketHeader(ticket)).withDeadlineAfter(deadline.toMillis(), TimeUnit.MILLISECONDS);

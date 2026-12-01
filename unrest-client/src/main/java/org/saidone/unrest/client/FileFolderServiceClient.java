@@ -163,17 +163,17 @@ public class FileFolderServiceClient {
     }
     /** Applies a mutation and returns the selected fields from its transaction. */
     public Node createProjected(CreateNodeRequest request) {
-        return support.call(stub, s -> s.createProjected(request));
+        return support.callOnce(stub, s -> s.createProjected(request));
     }
 
     /** Applies a mutation and returns the selected fields from its transaction. */
     public Node moveProjected(MoveNodeRequest request) {
-        return support.call(stub, s -> s.moveProjected(request));
+        return support.callOnce(stub, s -> s.moveProjected(request));
     }
 
     /** Applies a mutation and returns the selected fields from its transaction. */
     public Node copyProjected(CopyNodeRequest request) {
-        return support.call(stub, s -> s.copyProjected(request));
+        return support.callOnce(stub, s -> s.copyProjected(request));
     }
 
 }

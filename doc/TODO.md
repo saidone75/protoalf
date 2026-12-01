@@ -98,9 +98,9 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
     Extend coverage beyond NodesApi, including SearchApi, versions, permissions and other SDK clients. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 10 rather than embedding permissions in node snapshots.
 
-7. **Specify Feign and HTTP compatibility boundaries.**
+7. **Follow up on Feign and HTTP parity.**
 
-    Define support for custom ErrorDecoder implementations, retry policies, exception bodies, response headers and conditional request behavior. Current default Feign exception mapping does not reproduce those extension points. Preserve sanitized errors and distinguish compatibility guarantees from deliberate transport differences; prevent retries from duplicating mutations.
+    Implemented an opt-in SDK ErrorDecoder for mapped gRPC errors and 416 responses, with sanitized synthetic response bodies and headers. SDK writes have one application-level submission and never invoke Feign Retryer. Documented HTTP response headers and If-Modified-Since behavior, plus boundaries for local validation and stream failures. Remaining work includes ETags, additional conditional headers and live comparison with the SDK default error behavior on ACS.
 
 8. **Validate SDK compatibility against live ACS and supported SDK versions.**
 

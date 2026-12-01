@@ -165,6 +165,35 @@ class GrpcNodesApiTest {
     }
 
     @Test
+    void customDecoderReceivesSanitizedResponseWithoutReplayingMutation() {
+        val current = new AtomicReference<>("expired");
+        val tickets = new TicketProvider() {
+
+            @Override public String ticket() {
+                return current.get();
+            }
+
+            @Override public void invalidate(String expired) {
+                current.compareAndSet(expired, "renewed");
+            }
+        };
+        val timeout = Duration.ofSeconds(5);
+        val custom = new IllegalStateException("Decoded repository error");
+        val adapter = new GrpcNodesApi(new NodeServiceClient(channel, tickets, timeout),
+                new FileFolderServiceClient(channel, tickets, timeout), null, (operation, response) -> {
+                    assertEquals("NodesApi#deleteNode", operation);
+                    assertEquals(401, response.status());
+                    assertEquals("grpc://unrest/sdk/NodesApi/deleteNode", response.request().url());
+                    assertTrue(response.request().headers().isEmpty());
+                    return custom;
+                });
+        failure.set(Status.UNAUTHENTICATED);
+        assertSame(custom, assertThrows(IllegalStateException.class, () -> adapter.deleteNode("doc", false)));
+        assertEquals(1, calls.get());
+        assertEquals("renewed", current.get());
+    }
+
+    @Test
     void contentResourceReadsAcrossChunksAndPreservesHeaders() throws Exception {
         val response = contentApi.getNodeContent("doc", true, null, null);
         assertEquals(4, response.getHeaders().getContentLength());
