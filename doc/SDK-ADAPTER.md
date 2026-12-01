@@ -14,6 +14,8 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `createNode` | Creates a file or folder with a name, type, optional aspects and scalar/list properties. Returns 201. |
 | `updateNode` | Renames, changes type or merges supported properties. Aspect replacement and ACL changes return 501. |
 | `copyNode`, `moveNode` | Copy or move to the supplied parent with an optional new name. Return 201 and 200 respectively. |
+| `lockNode`, `unlockNode` | Native repository locking with SDK lock type, lifetime and expiration options |
+| `checkoutNode`, `cancelCheckoutNode` | Native checkout returning the working copy and cancellation returning the original node |
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 

@@ -40,31 +40,25 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
     Existing coverage primarily uses mocks and in-process gRPC servers. Exercise real permissions, authentication context isolation, rollback, frozen versions, and text transformations. Validate the packaged platform module in its actual runtime. Add live SDK REST/gRPC comparisons for default node reads and child listings using the same fixtures, identity and permissions. Cover field selection, property and aspect includes, and unreadable parents.
 
-6. **Make protocol compatibility explicit.**
-
-    Source: `proto/unrest/v1/alfresco.proto`.
-
-    Former property field numbers are correctly reserved, but incompatible clients and servers still use `protoalf.v1`. Old property fields can be ignored as unknown fields instead of producing a clear incompatibility error. Define a versioning or compatibility negotiation policy and reject incompatible writes before mutation. Add automated schema compatibility checks and tests with mismatched client/server contracts. Verify that older servers still serve SDK id/name projections and that enriched reads fail explicitly with 501 when the server omits the required metadata.
-
-7. **Extract and document property conversion.**
+6. **Extract and document property conversion.**
 
     Sources: `unrest-platform/.../NodeWriter.java`, `NodeMapper.java`, `NodeReadMetadata.java`, `SdkNodeMapper.java` in the SDK adapter, and the typed property API.
 
     Keep the single typed map and explicit scalar/list distinction, but move conversion and validation into a dedicated component. Document supported Alfresco datatypes and representations that cannot round-trip without information loss, especially multilingual text and additional dictionary types. Test read/write symmetry and explicit rejection of unsupported types. Share conversions where repository snapshots and SDK DTOs have the same semantics, preserving SDK-specific formatting and filtering at the adapter boundary.
 
-8. **Exercise listing pagination under concurrent mutations.**
+7. **Exercise listing pagination under concurrent mutations.**
 
     Source: `unrest-platform/.../GrpcFileFolderService.java`, `list`.
 
     Exact counts are now optional through count_total, with exact counting preserved for existing callers and totalItems=-1 when disabled. Paging offsets, page sizes and continuation are covered by unit tests, and the independent-page semantics are documented. Add live integration cases with concurrent creates, deletes and renames and heterogeneous ACLs to exercise page shifts, omissions and repeated entries across requests; the API does not provide snapshot isolation.
 
-9. **Consolidate startup scripts and escape provisioning JSON correctly.**
+8. **Consolidate startup scripts and escape provisioning JSON correctly.**
 
     Sources: `run.sh`, `run-docker.sh`, their Windows equivalents, and `docker/mcp-user.sh`.
 
     Consolidate overlapping startup entry points and keep failure handling consistent. Provisioning currently interpolates environment variables directly into JSON. Passwords containing quotes or backslashes can produce invalid requests. Use proper JSON encoding and test special characters in configurable values.
 
-10. **Add PermissionService adapters for ACL access.**
+9. **Add PermissionService adapters for ACL access.**
 
     Sources: Alfresco PermissionService, platform service adapters, shared Java client and Protobuf contract.
 
@@ -82,6 +76,8 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
     Implemented relative path resolution, includeSource, name ordering in both directions and single file/folder predicates before pagination. Added projected create, update, copy and move RPCs that map their responses within the write transaction. Remaining work includes richer predicates and sort keys, optional path/ACL/definition/allowable operations and association/link/lock/favorite/direct-link metadata, dictionary-specific property conversions, aspect replacement, creation options and permanent deletion. Verify behavior and error semantics against live ACS.
 
+    Implement the remaining `NodesApi` methods: association creation/deletion and source/target listing, secondary child creation/deletion/listing, parent listing, node size details and asynchronous size request lookup, and direct access URL requests. Use the corresponding secured Alfresco Java services over gRPC and document deployment prerequisites. Include lock, unlock, checkout and cancellation in the live comparison of responses and errors against REST.
+
 3. **Complete remaining property and locale compatibility.**
 
     Default snapshots, basic flat fields, property/aspect includes and minimal id/name backend projections are implemented. Remaining read gaps are custom content-valued properties (currently 501), deployment-specific REST person-property lookup configuration, and caller-supplied locale/Accept-Language behavior. Define typed representations and supported configuration explicitly; retain content-store URL filtering and avoid whole-file buffering. Test property/date/QName/user serialization against native REST responses, including multilingual values, missing users and custom models.
@@ -96,7 +92,7 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 6. **Implement the remaining SDK API interfaces.**
 
-    Extend coverage beyond NodesApi, including SearchApi, versions, permissions and other SDK clients. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 10 rather than embedding permissions in node snapshots.
+    Extend coverage beyond NodesApi, including SearchApi, versions, permissions and other SDK clients. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 9 rather than embedding permissions in node snapshots.
 
 7. **Follow up on Feign and HTTP parity.**
 
@@ -104,7 +100,7 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 8. **Validate SDK compatibility against live ACS and supported SDK versions.**
 
-    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Verify explicit failure against older servers missing enriched metadata, and coordinate version negotiation with code review item 6. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
+    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
 
 ## Performance optimization
 

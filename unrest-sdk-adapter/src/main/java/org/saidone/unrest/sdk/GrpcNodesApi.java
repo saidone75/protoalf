@@ -6,6 +6,9 @@ import org.saidone.unrest.api.ListNavigation;
 import lombok.AllArgsConstructor;
 import lombok.val;
 import org.alfresco.core.model.Node;
+import org.alfresco.core.model.NodeBodyLock;
+import org.saidone.unrest.api.NodeActionRequest;
+import org.saidone.unrest.api.LockNodeRequest;
 import org.alfresco.core.model.NodeBodyCreate;
 import org.alfresco.core.model.NodeBodyUpdate;
 import org.alfresco.core.model.NodeBodyCopy;
@@ -204,6 +207,40 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         if (body.getName() != null)
             request.setName(body.getName());
         return mutation(() -> SdkNodeMapper.map(new Node(), files.moveProjected(request.build()), selected, true, operation), operation, 200);
+    }
+
+    @Override public ResponseEntity<NodeEntry> lockNode(String nodeId, NodeBodyLock body, List<String> include, List<String> fields) {
+        val operation = "NodesApi#lockNode";
+        validateId(nodeId, operation);
+        if (body == null || body.getTimeToExpire() != null && body.getTimeToExpire() < 0)
+            throw SdkErrors.invalid(operation);
+        val selection = new SdkNodeSelection(fields, include, true, operation);
+        val request = LockNodeRequest.newBuilder().setNodeRef(nodeId).setFields(selection.mask())
+                .setFull(body.getType() == NodeBodyLock.TypeEnum.FULL)
+                .setEphemeral(body.getLifetime() == NodeBodyLock.LifetimeEnum.EPHEMERAL);
+        if (body.getTimeToExpire() != null)
+            request.setTimeToExpire(body.getTimeToExpire());
+        return mutation(() -> SdkNodeMapper.map(new Node(), nodes.lockNode(request.build()), selection, true, operation), operation, 200);
+    }
+
+    @Override public ResponseEntity<NodeEntry> unlockNode(String nodeId, List<String> include, List<String> fields) {
+        return nodeAction(nodeId, include, fields, "NodesApi#unlockNode", nodes::unlockNode);
+    }
+
+    @Override public ResponseEntity<NodeEntry> checkoutNode(String nodeId, List<String> include, List<String> fields) {
+        return nodeAction(nodeId, include, fields, "NodesApi#checkoutNode", nodes::checkoutNode);
+    }
+
+    @Override public ResponseEntity<NodeEntry> cancelCheckoutNode(String nodeId, List<String> include, List<String> fields) {
+        return nodeAction(nodeId, include, fields, "NodesApi#cancelCheckoutNode", nodes::cancelCheckoutNode);
+    }
+
+    private ResponseEntity<NodeEntry> nodeAction(String nodeId, List<String> include, List<String> fields,
+            String operation, java.util.function.Function<NodeActionRequest, org.saidone.unrest.api.Node> action) {
+        validateId(nodeId, operation);
+        val selection = new SdkNodeSelection(fields, include, true, operation);
+        val request = NodeActionRequest.newBuilder().setNodeRef(nodeId).setFields(selection.mask()).build();
+        return mutation(() -> SdkNodeMapper.map(new Node(), action.apply(request), selection, true, operation), operation, 200);
     }
 
     private ResponseEntity<NodeEntry> mutation(Supplier<Node> call, String operation, int status) {

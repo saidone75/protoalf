@@ -13,7 +13,10 @@ import org.alfresco.repo.nodelocator.UserHomeNodeLocator;
 import org.alfresco.repo.security.authentication.AuthenticationUtil;
 import org.alfresco.repo.security.permissions.AccessDeniedException;
 import org.alfresco.service.ServiceRegistry;
+import org.alfresco.service.cmr.coci.CheckOutCheckInServiceException;
 import org.alfresco.service.cmr.lock.NodeLockedException;
+import org.alfresco.service.cmr.lock.UnableToAquireLockException;
+import org.alfresco.service.cmr.lock.UnableToReleaseLockException;
 import org.alfresco.service.cmr.model.FileExistsException;
 import org.alfresco.service.cmr.repository.CyclicChildRelationshipException;
 import org.alfresco.service.cmr.repository.DuplicateChildNodeNameException;
@@ -198,6 +201,8 @@ final class GrpcServiceSupport {
             throw Status.ALREADY_EXISTS.withDescription("A node with the same name already exists in the target folder").asRuntimeException();
         } catch (NodeLockedException e) {
             throw Status.FAILED_PRECONDITION.withDescription("The node is locked").asRuntimeException();
+        } catch (UnableToAquireLockException | UnableToReleaseLockException | CheckOutCheckInServiceException e) {
+            throw Status.FAILED_PRECONDITION.withDescription("The node state prevents this operation").asRuntimeException();
         } catch (CyclicChildRelationshipException e) {
             throw Status.INVALID_ARGUMENT.withDescription("A folder cannot be moved or copied into itself").asRuntimeException();
         } catch (IntegrityException e) {

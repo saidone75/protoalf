@@ -415,7 +415,7 @@ class GrpcNodesApiTest {
     @Test
     void everyOtherSdkNodesMethodExplicitlyReturns501() throws Exception {
         for (val method : NodesApi.class.getMethods()) {
-            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent", "createNode", "updateNode", "copyNode", "moveNode").contains(method.getName()))
+            if (Set.of("lockNode", "unlockNode", "checkoutNode", "cancelCheckoutNode", "getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent", "createNode", "updateNode", "copyNode", "moveNode").contains(method.getName()))
                 continue;
             val failure = assertThrows(InvocationTargetException.class, () -> method.invoke(api, new Object[method.getParameterCount()]));
             assertEquals(501, assertInstanceOf(FeignException.class, failure.getCause()).status(), method.getName());

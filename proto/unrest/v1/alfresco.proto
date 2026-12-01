@@ -12,6 +12,10 @@ service AuthenticationService {
 }
 
 service NodeService {
+ rpc LockNode(LockNodeRequest) returns (Node);
+ rpc UnlockNode(NodeActionRequest) returns (Node);
+ rpc CheckoutNode(NodeActionRequest) returns (Node);
+ rpc CancelCheckoutNode(NodeActionRequest) returns (Node);
  rpc GetProperties(NodeRefRequest) returns (NodeProperties);
  rpc AddProperties(AddPropertiesRequest) returns (Node);
  rpc GetType(NodeRefRequest) returns (NodeType);
@@ -102,6 +106,14 @@ message LoginResponse { string ticket = 1; }
 // Write requests use typed properties; former text-map/list field numbers are reserved, not reused.
 // NodeService
 // Omitted fields preserves the complete core snapshot. Explicit fields use Node projection semantics.
+message NodeActionRequest { string node_ref = 1; google.protobuf.FieldMask fields = 2; }
+message LockNodeRequest {
+ string node_ref = 1;
+ bool full = 2;
+ int32 time_to_expire = 3;
+ bool ephemeral = 4;
+ google.protobuf.FieldMask fields = 5;
+}
 message GetNodeRequest { string node_ref = 1; google.protobuf.FieldMask fields = 2; string relative_path = 3; }
 // Write fields omitted: REST metadata, name, type and readable parent. Empty: node_ref only.
 message UpdateNodeRequest { reserved 3, 5; reserved "property_values"; string node_ref = 1; string name = 2; string type = 4; repeated string add_aspects = 6; repeated string remove_aspects = 7; map<string, Property> properties = 8; google.protobuf.FieldMask fields = 9; }

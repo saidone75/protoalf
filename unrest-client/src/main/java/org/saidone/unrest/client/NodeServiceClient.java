@@ -214,6 +214,22 @@ public class NodeServiceClient {
         return NodeRefRequest.newBuilder().setNodeRef(nodeRef).build();
     }
 
+    public Node lockNode(LockNodeRequest request) {
+        return support.callOnce(stub, service -> service.lockNode(request));
+    }
+
+    public Node unlockNode(NodeActionRequest request) {
+        return support.callOnce(stub, service -> service.unlockNode(request));
+    }
+
+    public Node checkoutNode(NodeActionRequest request) {
+        return support.callOnce(stub, service -> service.checkoutNode(request));
+    }
+
+    public Node cancelCheckoutNode(NodeActionRequest request) {
+        return support.callOnce(stub, service -> service.cancelCheckoutNode(request));
+    }
+
     /** Applies a mutation and returns the selected fields from its transaction. */
     public Node updateNodeProjected(UpdateNodeRequest request) {
         return support.callOnce(stub, s -> s.updateNodeProjected(request));

@@ -843,4 +843,44 @@ class GrpcRepositoryServiceTest {
         verify(services.getNodeService()).removeAspect(ref, ContentModel.ASPECT_TITLED);
         verify(services.getNodeService(), never()).setProperties(any(), any());
     }
+    @Test
+    void lockAndCheckoutUseNativeServicesAndReturnTheCorrectNode() {
+        val services = repository(mock(NodeLocatorService.class));
+        val locks = mock(org.alfresco.service.cmr.lock.LockService.class);
+        val checkouts = mock(org.alfresco.service.cmr.coci.CheckOutCheckInService.class);
+        val dictionary = mock(DictionaryService.class);
+        val ref = new NodeRef("workspace://SpacesStore/doc");
+        val workingCopy = new NodeRef("workspace://SpacesStore/copy");
+        when(services.getLockService()).thenReturn(locks);
+        when(services.getCheckOutCheckInService()).thenReturn(checkouts);
+        when(services.getDictionaryService()).thenReturn(dictionary);
+        when(services.getNodeService().getType(ref)).thenReturn(ContentModel.TYPE_CONTENT);
+        when(dictionary.isSubClass(ContentModel.TYPE_CONTENT, ContentModel.TYPE_CONTENT)).thenReturn(true);
+        when(locks.isLocked(ref)).thenReturn(true);
+        when(checkouts.checkout(ref)).thenReturn(workingCopy);
+        when(checkouts.cancelCheckout(workingCopy)).thenReturn(ref);
+        val service = new GrpcNodeService(services);
+        val mask = com.google.protobuf.FieldMask.getDefaultInstance();
+        val request = NodeActionRequest.newBuilder().setNodeRef("doc").setFields(mask).build();
+        val lock = new Result<Node>();
+        val unlock = new Result<Node>();
+        val checkout = new Result<Node>();
+        val cancel = new Result<Node>();
+        Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
+            service.lockNode(LockNodeRequest.newBuilder().setNodeRef("doc").setFields(mask).build(), lock);
+            service.unlockNode(request, unlock);
+            service.checkoutNode(request, checkout);
+            service.cancelCheckoutNode(request.toBuilder().setNodeRef("copy").build(), cancel);
+        });
+        verify(locks).lock(ref, org.alfresco.service.cmr.lock.LockType.WRITE_LOCK, 0,
+                org.alfresco.repo.lock.mem.Lifetime.PERSISTENT);
+        verify(locks).unlock(ref);
+        assertEquals(workingCopy.toString(), checkout.value.getNodeRef());
+        assertEquals(ref.toString(), cancel.value.getNodeRef());
+        for (val response : List.of(lock, unlock, checkout, cancel)) {
+            assertNull(response.error);
+            assertTrue(response.complete);
+        }
+    }
+
 }
