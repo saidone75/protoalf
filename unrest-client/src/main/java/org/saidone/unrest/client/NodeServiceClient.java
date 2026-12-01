@@ -207,7 +207,12 @@ public class NodeServiceClient {
 
     /** Deletes a node without retrying the request after a failure. */
     public void deleteNodeOnce(String nodeRef) {
-        support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
+        deleteNodeOnce(nodeRef, false);
+    }
+
+    public void deleteNodeOnce(String nodeRef, boolean permanent) {
+        support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder()
+                .setNodeRef(nodeRef).setPermanent(permanent).build()));
     }
 
     private static NodeRefRequest nodeRef(String nodeRef) {

@@ -79,7 +79,10 @@ final class GrpcServiceSupport {
         val root = ref(value);
         if (relativePath.isEmpty())
             return root;
-        val segments = List.of(relativePath.split("/", -1));
+        val path = relativePath.startsWith("/") ? relativePath.substring(1) : relativePath;
+        if (path.isEmpty())
+            return root;
+        val segments = List.of(path.split("/", -1));
         for (val segment : segments) {
             if (segment.isBlank() || segment.equals(".") || segment.equals(".."))
                 throw new IllegalArgumentException("Invalid relative path segment");

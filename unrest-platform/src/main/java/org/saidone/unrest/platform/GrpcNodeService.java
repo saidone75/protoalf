@@ -205,7 +205,7 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
      */
     @Override public void deleteNode(DeleteNodeRequest request, StreamObserver<DeleteNodeResponse> observer) {
         support.write(observer, () -> {
-            writer.delete(support.ref(request.getNodeRef()));
+            writer.delete(support.ref(request.getNodeRef()), request.getPermanent());
             return DeleteNodeResponse.getDefaultInstance();
         });
     }
@@ -242,7 +242,8 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
     @Override public void updateNodeProjected(UpdateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
             val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
-            return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList()), fields);
+            return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList(),
+                    request.hasAspectReplacement() ? request.getAspectReplacement().getNamesList() : null), fields);
         });
     }
 }

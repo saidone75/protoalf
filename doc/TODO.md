@@ -74,7 +74,7 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 2. **Complete navigation options, optional read metadata and node mutations.**
 
-    Implemented relative path resolution, includeSource, name ordering in both directions and single file/folder predicates before pagination. Added projected create, update, copy and move RPCs that map their responses within the write transaction. Remaining work includes richer predicates and sort keys, optional path/ACL/definition/allowable operations and association/link/lock/favorite/direct-link metadata, dictionary-specific property conversions, aspect replacement, creation options and permanent deletion. Verify behavior and error semantics against live ACS.
+    Implemented relative path resolution, includeSource, name ordering in both directions and single file/folder predicates before pagination. Added projected create, update, copy and move RPCs that map their responses within the write transaction. Vault’s metadata includes, aspect replacement, auto-rename and permanent deletion are implemented. Remaining work includes richer predicates and sort keys, direct-link metadata, dictionary-specific property conversions and other creation options. Validate the Vault workflow, response fields, permissions and error semantics against the official SDK on live ACS. Measure default reads, narrow `path` and `isLocked` projections, and the full Vault include set using the same fixtures, user and permissions. Record throughput, p95 and repository calls for each profile.
 
     Implement the remaining `NodesApi` methods: association creation/deletion and source/target listing, secondary child creation/deletion/listing, parent listing, node size details and asynchronous size request lookup, and direct access URL requests. Use the corresponding secured Alfresco Java services over gRPC and document deployment prerequisites. Include lock, unlock, checkout and cancellation in the live comparison of responses and errors against REST.
 
@@ -101,6 +101,15 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 8. **Validate SDK compatibility against live ACS and supported SDK versions.**
 
     Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
+
+### SDK gaps used by alfresco-node-vault
+
+Prioritize these gaps within the corresponding SDK items above. Implement them through gRPC using native Alfresco Java services.
+
+1. Implement `AuthenticationApi.createTicket`.
+2. Implement `PeopleApi.getPerson`, including the administrator capability data Vault reads.
+3. Implement `GroupsApi.listGroupMembershipsForPerson`.
+4. Implement `SearchApi.search` with the request options used by Vault.
 
 ## Performance optimization
 

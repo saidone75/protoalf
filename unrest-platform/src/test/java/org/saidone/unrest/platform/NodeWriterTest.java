@@ -122,6 +122,35 @@ class NodeWriterTest {
     }
 
     @Test
+    void autoRenameFindsAnAvailableNameBeforeCreating() {
+        when(nodes.getChildByName(PARENT, ContentModel.ASSOC_CONTAINS, "notes.txt")).thenReturn(CREATED);
+        when(nodes.getChildByName(PARENT, ContentModel.ASSOC_CONTAINS, "notes-1.txt")).thenReturn(CREATED);
+        val created = file(CREATED);
+        when(files.create(PARENT, "notes-2.txt", ContentModel.TYPE_CONTENT)).thenReturn(created);
+        assertEquals(CREATED, writer.create(PARENT, "notes.txt", "", Map.of(), List.of(), null, true));
+    }
+
+    @Test
+    void emptyAspectReplacementRemovesCustomAspectsAndKeepsAuditable() {
+        when(nodes.getAspects(CREATED)).thenReturn(java.util.Set.of(ContentModel.ASPECT_AUDITABLE, ContentModel.ASPECT_TITLED));
+        when(nodes.hasAspect(CREATED, ContentModel.ASPECT_TITLED)).thenReturn(true);
+        writer.update(CREATED, "", "", Map.of(), List.of(), List.of(), List.of());
+        verify(nodes).removeAspect(CREATED, ContentModel.ASPECT_TITLED);
+        verify(nodes, never()).removeAspect(CREATED, ContentModel.ASPECT_AUDITABLE);
+    }
+
+    @Test
+    void permanentDeleteAddsTemporaryAspectBeforeDeleting() {
+        val authority = mock(org.alfresco.service.cmr.security.AuthorityService.class);
+        when(services.getAuthorityService()).thenReturn(authority);
+        when(authority.hasAdminAuthority()).thenReturn(true);
+        writer.delete(CREATED, true);
+        val order = inOrder(nodes);
+        order.verify(nodes).addAspect(CREATED, ContentModel.ASPECT_TEMPORARY, null);
+        order.verify(nodes).deleteNode(CREATED);
+    }
+
+    @Test
     void invalidRequestsAreRejectedBeforeTouchingTheRepository() {
         val invalidProperties = Map.of("cm:name is set through the name field", Map.of("cm:name", text("x")), "protected property", Map.of("cm:created", text("2026-01-01T00:00:00Z")), "system property", Map.of("sys:node-uuid", text("x")), "unknown property", Map.of("cm:doesNotExist", text("x")), "unknown prefix", Map.of("zz:title", text("x")), "value of the wrong type", Map.of("cm:from", text("not a date")));
         invalidProperties.forEach((reason, properties) -> assertThrows(IllegalArgumentException.class, () -> writer.create(PARENT, "notes.txt", "", properties, null), reason));

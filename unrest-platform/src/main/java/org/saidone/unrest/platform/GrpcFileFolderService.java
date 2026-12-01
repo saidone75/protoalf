@@ -90,7 +90,7 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
             if (navigation.getIncludeSource())
                 response.setSource(mapper.map(parent, fields));
             val listing = mapper.listing(fields);
-            for (val file : page.getPage()) response.addEntries(listing.map(file));
+            for (val file : page.getPage()) response.addEntries(listing.map(file, parent));
             return response.build();
         });
     }
@@ -111,7 +111,7 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
     @Override public void createProjected(CreateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
             val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
-            return mapper.map(writer.create(support.ref(request.getParentRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAspectsList(), request.hasContent() ? request.getContent() : null), fields);
+            return mapper.map(writer.create(support.ref(request.getParentRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAspectsList(), request.hasContent() ? request.getContent() : null, request.getAutoRename()), fields);
         });
     }
 

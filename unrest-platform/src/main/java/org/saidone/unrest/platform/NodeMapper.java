@@ -88,6 +88,7 @@ final class NodeMapper {
     final class Listing {
 
         private final Map<NodeRef, Boolean> readableParents = new HashMap<>();
+        private final NodeReadMetadata metadata = new NodeReadMetadata(services);
         private final NodeFields fields;
 
         /**
@@ -98,19 +99,41 @@ final class NodeMapper {
          * @return a projected snapshot; a requested primary parent is permission filtered
          */
         Node map(FileInfo file) {
+            return map(file, null);
+        }
+
+        Node map(FileInfo file, NodeRef folder) {
             val ref = file.getNodeRef();
             val properties = fields.properties() || fields.name() || fields.metadata() ? file.getProperties() : Map.<QName, Serializable>of();
-            return snapshotBuilder(ref, fields.type() || fields.metadata() ? file.getType() : null, properties,
-                    fields.parent() ? parent(ref, readableParents) : null, fields).build();
+            val type = fields.needsType() ? file.getType() : null;
+            val result = snapshotBuilder(ref, type, properties,
+                    fields.parent() ? parent(ref, readableParents) : null, fields);
+            addMetadata(result, ref, type, properties, fields, metadata);
+            if (folder != null && fields.metadataOptions().contains("metadata.association")) {
+                for (val association : nodes.getParentAssocs(ref)) {
+                    if (folder.equals(association.getParentRef())) {
+                        val associationType = association.getTypeQName();
+                        if (!org.alfresco.service.namespace.NamespaceService.SYSTEM_MODEL_1_0_URI.equals(associationType.getNamespaceURI())) {
+                            result.getMetadataBuilder().setAssociation(org.saidone.unrest.api.NodeChildLink.newBuilder()
+                                    .setType(associationType.toPrefixString(services.getNamespaceService())).setPrimary(association.isPrimary()));
+                        }
+                        break;
+                    }
+                }
+            }
+            return result.build();
         }
     }
 
     /** Maps only selected fields; name-only queries avoid reading and converting every property. */
     Node map(NodeRef ref, NodeFields fields) {
         val properties = fields.properties() || fields.metadata() ? nodes.getProperties(ref) : Map.<QName, Serializable>of();
-        val result = snapshotBuilder(ref, fields.type() || fields.metadata() ? nodes.getType(ref) : null, properties,
+        val type = fields.needsType() ? nodes.getType(ref) : null;
+        val result = snapshotBuilder(ref, type, properties,
                 fields.parent() ? parent(ref) : null, fields);
-        if (fields.name() && !fields.properties()) {
+        if (fields.metadata() || !fields.metadataOptions().isEmpty())
+            addMetadata(result, ref, type, properties, fields, new NodeReadMetadata(services));
+        if (fields.name() && !fields.properties() && !fields.metadata()) {
             val name = nodes.getProperty(ref, ContentModel.PROP_NAME);
             if (name != null)
                 result.setName(name.toString());
@@ -151,9 +174,13 @@ final class NodeMapper {
             nodes.getAspects(ref).stream().map(QName::toString).sorted().forEach(result::addAspects);
         if (fields.properties())
             properties.forEach((key, value) -> result.putProperties(key.toString(), property(value)));
-        if (fields.metadata())
-            result.setMetadata(new NodeReadMetadata(services).map(ref, type, properties));
         return result;
+    }
+
+    private static void addMetadata(Node.Builder result, NodeRef ref, QName type, Map<QName, Serializable> properties,
+                                    NodeFields fields, NodeReadMetadata metadata) {
+        if (fields.metadata() || !fields.metadataOptions().isEmpty())
+            result.setMetadata(metadata.map(ref, type, properties, fields.metadata(), fields.metadataOptions()));
     }
 
     /**

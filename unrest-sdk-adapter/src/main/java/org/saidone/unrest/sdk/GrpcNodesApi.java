@@ -48,12 +48,8 @@ import java.util.regex.Pattern;
 import java.util.function.Supplier;
 
 /**
- * Initial SDK 7.x NodesApi implementation backed by the shared gRPC clients.
- *
- * <p>Supports default metadata snapshots and explicit projections for node reads and name-ascending child pages,
- * and non-permanent deletion.
- * Other operations or options fail with a Feign 501 before repository work. This is a partial implementation,
- * not full REST semantic parity. The caller owns the clients, tickets and channels; no REST fallback occurs.
+ * SDK 7.x NodesApi backed by the shared gRPC clients.
+ * The caller owns the clients, tickets and channels.
  */
 @AllArgsConstructor
 public final class GrpcNodesApi extends UnsupportedNodesApi {
@@ -131,14 +127,12 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         }
     }
 
-    /** Archives a node through the repository service. Permanent deletion is deliberately unsupported. */
+    /** Deletes a node through the repository service. */
     @Override public ResponseEntity<Void> deleteNode(String nodeId, Boolean permanent) {
         val operation = "NodesApi#deleteNode";
         validateId(nodeId, operation);
-        if (Boolean.TRUE.equals(permanent))
-            throw SdkErrors.notImplemented(operation);
         try {
-            nodes.deleteNodeOnce(nodeId);
+            nodes.deleteNodeOnce(nodeId, Boolean.TRUE.equals(permanent));
             return ResponseEntity.noContent().build();
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e, errorDecoder);
@@ -151,12 +145,13 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         validateId(parentId, operation);
         if (body == null || body.getName() == null || body.getName().isBlank() || body.getNodeType() == null || body.getNodeType().isBlank())
             throw SdkErrors.invalid(operation);
-        if (Boolean.TRUE.equals(autoRename) || Boolean.TRUE.equals(majorVersion) || versioningEnabled != null
+        if (Boolean.TRUE.equals(majorVersion) || versioningEnabled != null
                 || body.getPermissions() != null || body.getDefinition() != null || body.getRelativePath() != null
                 || body.getAssociation() != null || present(body.getSecondaryChildren()) || present(body.getTargets()))
             throw SdkErrors.notImplemented(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         val request = CreateNodeRequest.newBuilder().setParentRef(parentId).setName(body.getName()).setType(body.getNodeType())
+                .setAutoRename(Boolean.TRUE.equals(autoRename))
                 .putAllProperties(SdkWriteProperties.encode(body.getProperties(), operation)).setFields(selected.mask());
         if (present(body.getAspectNames()))
             request.addAllAspects(body.getAspectNames());
@@ -169,7 +164,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         if (body == null || body.getName() != null && body.getName().isBlank()
                 || body.getNodeType() != null && body.getNodeType().isBlank())
             throw SdkErrors.invalid(operation);
-        if (body.getAspectNames() != null || body.getPermissions() != null)
+        if (body.getPermissions() != null)
             throw SdkErrors.notImplemented(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         val request = UpdateNodeRequest.newBuilder().setNodeRef(nodeId).setFields(selected.mask())
@@ -178,7 +173,10 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             request.setName(body.getName());
         if (body.getNodeType() != null)
             request.setType(body.getNodeType());
-        if (request.getName().isEmpty() && request.getType().isEmpty() && request.getPropertiesCount() == 0)
+        if (body.getAspectNames() != null)
+            request.setAspectReplacement(org.saidone.unrest.api.AspectReplacement.newBuilder().addAllNames(body.getAspectNames()));
+        if (request.getName().isEmpty() && request.getType().isEmpty() && request.getPropertiesCount() == 0
+                && !request.hasAspectReplacement())
             return getNode(nodeId, include, null, fields);
         return mutation(() -> SdkNodeMapper.map(new Node(), nodes.updateNodeProjected(request.build()), selected, true, operation), operation, 200);
     }

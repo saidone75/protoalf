@@ -12,8 +12,11 @@ import java.util.Set;
 final class SdkNodeSelection {
     private static final Set<String> BASIC = Set.of("id", "name", "nodeType", "isFolder", "isFile", "createdAt",
             "createdByUser", "modifiedAt", "modifiedByUser", "parentId", "content");
-    private static final Set<String> UNSUPPORTED = Set.of("isLink", "isLocked", "isFavorite", "isDirectLinkEnabled",
-            "path", "permissions", "definition", "allowableOperations", "association");
+    private static final java.util.Map<String, String> OPTIONAL = java.util.Map.of(
+            "isLink", "is_link", "isLocked", "is_locked", "isFavorite", "is_favorite",
+            "path", "path", "permissions", "permissions", "allowableOperations", "allowable_operations",
+            "definition", "definition", "association", "association");
+    private static final Set<String> UNSUPPORTED = Set.of("isDirectLinkEnabled");
     final Set<String> fields;
     final Set<String> includes;
     final boolean properties;
@@ -22,13 +25,14 @@ final class SdkNodeSelection {
     SdkNodeSelection(List<String> fields, List<String> include, boolean single, String operation) {
         includes = tokens(include, operation);
         for (String item : includes)
-            if (!item.equals("properties") && !item.equals("aspectNames") && !item.matches("[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*"))
+            if (!OPTIONAL.containsKey(item) && !item.equals("properties") && !item.equals("aspectNames") && !item.matches("[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*"))
                 throw SdkErrors.notImplemented(operation);
         properties = single || includes.contains("properties") || includes.stream().anyMatch(item -> item.contains(":"));
         aspects = single || includes.contains("aspectNames");
         var selected = tokens(fields, operation);
         if (selected.isEmpty()) {
             selected = new HashSet<>(BASIC);
+            includes.stream().filter(OPTIONAL::containsKey).forEach(selected::add);
             if (properties) selected.add("properties");
             if (aspects) selected.add("aspectNames");
         }
@@ -41,10 +45,17 @@ final class SdkNodeSelection {
         var mask = FieldMask.newBuilder();
         if (fields.contains("name")) mask.addPaths("name");
         if (fields.contains("parentId")) mask.addPaths("parent_ref");
-        if (needsMetadata()) mask.addPaths("metadata");
+        if (needsBasicMetadata()) mask.addPaths("metadata");
+        OPTIONAL.forEach((field, path) -> {
+            if (selected(field)) mask.addPaths("metadata." + path);
+        });
         return mask.build();
     }
     boolean needsMetadata() {
+        return fields.stream().anyMatch(OPTIONAL::containsKey) || needsBasicMetadata();
+    }
+
+    private boolean needsBasicMetadata() {
         return fields.stream().filter(field -> BASIC.contains(field) || field.equals("properties") || field.equals("aspectNames"))
                 .anyMatch(field -> !Set.of("id", "name", "parentId").contains(field)
                 && (!field.equals("properties") || properties) && (!field.equals("aspectNames") || aspects));

@@ -50,7 +50,7 @@ class UnrestSdkAutoConfigurationTest {
             val api = context.getBean("sdkNodes", NodesApiClient.class);
             assertInstanceOf(GrpcNodesApi.class, api);
             assertSame(api, context.getBean(NodesApi.class));
-            assertEquals(501, assertThrows(FeignException.class, () -> api.getNode("doc", List.of("permissions"), null, List.of("id"))).status());
+            assertEquals(501, assertThrows(FeignException.class, () -> api.getNode("doc", List.of("isDirectLinkEnabled"), null, List.of("id"))).status());
             when(nodes.getNode(eq("doc"), any(com.google.protobuf.FieldMask.class))).thenReturn(Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("file.txt").build());
             assertEquals("file.txt", api.getNode("doc", null, null, List.of("name")).getBody().getEntry().getName());
             val versionApi = context.getBean(VersionsApi.class);
