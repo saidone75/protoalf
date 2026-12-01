@@ -1,9 +1,18 @@
 package org.saidone.unrest.sdk;
 
 import io.grpc.StatusRuntimeException;
+import org.saidone.unrest.api.ListNavigation;
 import lombok.AllArgsConstructor;
 import lombok.val;
 import org.alfresco.core.model.Node;
+import org.alfresco.core.model.NodeBodyCreate;
+import org.alfresco.core.model.NodeBodyUpdate;
+import org.alfresco.core.model.NodeBodyCopy;
+import org.alfresco.core.model.NodeBodyMove;
+import org.saidone.unrest.api.CreateNodeRequest;
+import org.saidone.unrest.api.UpdateNodeRequest;
+import org.saidone.unrest.api.CopyNodeRequest;
+import org.saidone.unrest.api.MoveNodeRequest;
 import org.alfresco.core.model.NodeChildAssociation;
 import org.alfresco.core.model.NodeChildAssociationEntry;
 import org.alfresco.core.model.NodeChildAssociationPaging;
@@ -32,6 +41,7 @@ import java.util.Locale;
 
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.function.Supplier;
 
 /**
  * Initial SDK 7.x NodesApi implementation backed by the shared gRPC clients.
@@ -60,10 +70,11 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         val operation = "NodesApi#getNode";
         validateId(nodeId, operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
-        if (relativePath != null)
-            throw SdkErrors.notImplemented(operation);
         try {
-            val node = nodes.getNode(nodeId, selected.mask());
+            val node = relativePath == null || relativePath.isEmpty() ? nodes.getNode(nodeId, selected.mask())
+                    : nodes.getNode(nodeId, selected.mask(), relativePath);
+            if (relativePath != null && !relativePath.isEmpty() && !node.getRelativePathResolved())
+                throw SdkErrors.notImplemented(operation);
             return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e);
@@ -77,17 +88,22 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         val operation = "NodesApi#listNodeChildren";
         validateId(nodeId, operation);
         val selected = new SdkNodeSelection(fields, include, false, operation);
-        if (where != null || relativePath != null || Boolean.TRUE.equals(includeSource)
-                || present(orderBy) && (orderBy.size() != 1 || orderBy.get(0) == null
-                || !(orderBy.get(0).equalsIgnoreCase("name") || orderBy.get(0).equalsIgnoreCase("name ASC"))))
-            throw SdkErrors.notImplemented(operation);
+        val navigation = navigation(orderBy, where, relativePath, includeSource, operation);
         val skip = skipCount == null ? 0 : skipCount;
         val maximum = maxItems == null ? 100 : maxItems;
         if (skip < 0 || maximum < 1 || maximum > 1000 || skip > Integer.MAX_VALUE - maximum)
             throw SdkErrors.invalid(operation);
         try {
-            val page = files.list(nodeId, skip, maximum, true, selected.mask());
+            val page = navigation == null ? files.list(nodeId, skip, maximum, true, selected.mask())
+                    : files.list(nodeId, skip, maximum, true, selected.mask(), navigation);
+            if (navigation != null && !page.getNavigationApplied())
+                throw SdkErrors.notImplemented(operation);
             val list = new NodeChildAssociationPagingList();
+            if (Boolean.TRUE.equals(includeSource)) {
+                if (!page.hasSource())
+                    throw SdkErrors.notImplemented(operation);
+                list.setSource(SdkNodeMapper.map(new Node(), page.getSource(), selected, false, operation));
+            }
             for (val node : page.getEntriesList()) {
                 val projected = SdkNodeMapper.map(new NodeChildAssociation(), node, selected, false, operation);
                 list.addEntriesItem(new NodeChildAssociationEntry().entry(projected));
@@ -117,6 +133,82 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e);
         }
+    }
+
+    @Override public ResponseEntity<NodeEntry> createNode(String parentId, NodeBodyCreate body, Boolean autoRename,
+            Boolean majorVersion, Boolean versioningEnabled, List<String> include, List<String> fields) {
+        val operation = "NodesApi#createNode";
+        validateId(parentId, operation);
+        if (body == null || body.getName() == null || body.getName().isBlank() || body.getNodeType() == null || body.getNodeType().isBlank())
+            throw SdkErrors.invalid(operation);
+        if (Boolean.TRUE.equals(autoRename) || Boolean.TRUE.equals(majorVersion) || versioningEnabled != null
+                || body.getPermissions() != null || body.getDefinition() != null || body.getRelativePath() != null
+                || body.getAssociation() != null || present(body.getSecondaryChildren()) || present(body.getTargets()))
+            throw SdkErrors.notImplemented(operation);
+        val selected = new SdkNodeSelection(fields, include, true, operation);
+        val request = CreateNodeRequest.newBuilder().setParentRef(parentId).setName(body.getName()).setType(body.getNodeType())
+                .putAllProperties(SdkWriteProperties.encode(body.getProperties(), operation)).setFields(selected.mask());
+        if (present(body.getAspectNames()))
+            request.addAllAspects(body.getAspectNames());
+        return mutation(() -> SdkNodeMapper.map(new Node(), files.createProjected(request.build()), selected, true, operation), operation, 201);
+    }
+
+    @Override public ResponseEntity<NodeEntry> updateNode(String nodeId, NodeBodyUpdate body, List<String> include, List<String> fields) {
+        val operation = "NodesApi#updateNode";
+        validateId(nodeId, operation);
+        if (body == null || body.getName() != null && body.getName().isBlank()
+                || body.getNodeType() != null && body.getNodeType().isBlank())
+            throw SdkErrors.invalid(operation);
+        if (body.getAspectNames() != null || body.getPermissions() != null)
+            throw SdkErrors.notImplemented(operation);
+        val selected = new SdkNodeSelection(fields, include, true, operation);
+        val request = UpdateNodeRequest.newBuilder().setNodeRef(nodeId).setFields(selected.mask())
+                .putAllProperties(SdkWriteProperties.encode(body.getProperties(), operation));
+        if (body.getName() != null)
+            request.setName(body.getName());
+        if (body.getNodeType() != null)
+            request.setType(body.getNodeType());
+        if (request.getName().isEmpty() && request.getType().isEmpty() && request.getPropertiesCount() == 0)
+            return getNode(nodeId, include, null, fields);
+        return mutation(() -> SdkNodeMapper.map(new Node(), nodes.updateNodeProjected(request.build()), selected, true, operation), operation, 200);
+    }
+
+    @Override public ResponseEntity<NodeEntry> copyNode(String nodeId, NodeBodyCopy body, List<String> include, List<String> fields) {
+        val operation = "NodesApi#copyNode";
+        validateId(nodeId, operation);
+        if (body == null)
+            throw SdkErrors.invalid(operation);
+        validateId(body.getTargetParentId(), operation);
+        val selected = new SdkNodeSelection(fields, include, true, operation);
+        val request = CopyNodeRequest.newBuilder().setNodeRef(nodeId).setTargetParentRef(body.getTargetParentId()).setFields(selected.mask());
+        if (body.getName() != null)
+            request.setName(body.getName());
+        return mutation(() -> SdkNodeMapper.map(new Node(), files.copyProjected(request.build()), selected, true, operation), operation, 201);
+    }
+
+    @Override public ResponseEntity<NodeEntry> moveNode(String nodeId, NodeBodyMove body, List<String> include, List<String> fields) {
+        val operation = "NodesApi#moveNode";
+        validateId(nodeId, operation);
+        if (body == null)
+            throw SdkErrors.invalid(operation);
+        validateId(body.getTargetParentId(), operation);
+        val selected = new SdkNodeSelection(fields, include, true, operation);
+        val request = MoveNodeRequest.newBuilder().setNodeRef(nodeId).setTargetParentRef(body.getTargetParentId()).setFields(selected.mask());
+        if (body.getName() != null)
+            request.setName(body.getName());
+        return mutation(() -> SdkNodeMapper.map(new Node(), files.moveProjected(request.build()), selected, true, operation), operation, 200);
+    }
+
+    private static ResponseEntity<NodeEntry> mutation(Supplier<Node> call, String operation, int status) {
+        try {
+            return ResponseEntity.status(status).body(new NodeEntry().entry(call.get()));
+        } catch (StatusRuntimeException e) {
+            throw SdkErrors.from(operation, e);
+        }
+    }
+
+    private static boolean present(List<?> values) {
+        return values != null && !values.isEmpty();
     }
 
     /** Returns a single-use resource. The caller must close its input stream. */
@@ -217,8 +309,32 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             throw SdkErrors.invalid(operation);
     }
 
-    private static boolean present(List<?> values) {
-        return values != null && !values.isEmpty();
+    private static ListNavigation navigation(List<String> orderBy, String where, String relativePath, Boolean includeSource, String operation) {
+        val options = ListNavigation.newBuilder();
+        if (orderBy != null && !orderBy.isEmpty()) {
+            if (orderBy.size() != 1 || orderBy.get(0) == null)
+                throw SdkErrors.notImplemented(operation);
+            switch (orderBy.get(0).strip().toLowerCase(Locale.ROOT)) {
+                case "name", "name asc" -> {
+                }
+                case "name desc" -> options.setDescending(true);
+                default ->
+                    throw SdkErrors.notImplemented(operation);
+            }
+        }
+        if (where != null) {
+            val filter = where.replaceAll("\s+", "");
+            switch (filter) {
+                case "(isFile=true)", "(isFolder=false)" -> options.setKind(ListNavigation.Kind.FILES);
+                case "(isFolder=true)", "(isFile=false)" -> options.setKind(ListNavigation.Kind.FOLDERS);
+                default ->
+                    throw SdkErrors.notImplemented(operation);
+            }
+        }
+        if (relativePath != null)
+            options.setRelativePath(relativePath);
+        options.setIncludeSource(Boolean.TRUE.equals(includeSource));
+        val navigation = options.build();
+        return navigation.equals(ListNavigation.getDefaultInstance()) ? null : navigation;
     }
-
 }

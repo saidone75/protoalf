@@ -173,8 +173,11 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
      * @param observer receives one snapshot; an unreadable or absent parent is omitted, or a gRPC error
      */
     @Override public void getNode(GetNodeRequest request, StreamObserver<Node> observer) {
-        support.execute(observer, () -> mapper.map(support.ref(request.getNodeRef()),
-                request.hasFields() ? NodeFields.from(request.getFields()) : NodeFields.FULL));
+        support.execute(observer, () -> {
+            val node = mapper.map(support.ref(request.getNodeRef(), request.getRelativePath()),
+                    request.hasFields() ? NodeFields.from(request.getFields()) : NodeFields.FULL);
+            return request.getRelativePath().isEmpty() ? node : node.toBuilder().setRelativePathResolved(true).build();
+        });
     }
 
     /**
@@ -187,5 +190,13 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
      */
     @Override public void updateNode(UpdateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList())));
+    }
+
+    /** Applies the mutation and projects its result in the same transaction. */
+    @Override public void updateNodeProjected(UpdateNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            val fields = NodeFields.from(request.getFields());
+            return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList()), fields);
+        });
     }
 }

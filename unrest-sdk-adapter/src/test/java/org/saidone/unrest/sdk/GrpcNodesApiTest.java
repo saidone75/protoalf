@@ -1,6 +1,7 @@
 package org.saidone.unrest.sdk;
 
 import feign.FeignException;
+import org.alfresco.core.model.NodeBodyCreate;
 import feign.Request;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.grpc.ManagedChannel;
@@ -64,7 +65,7 @@ class GrpcNodesApiTest {
                             observer.onError(failure.get().withDescription("private-detail").asRuntimeException());
                             return;
                         }
-                        observer.onNext(snapshot());
+                        observer.onNext(snapshot().toBuilder().setRelativePathResolved(!request.getRelativePath().isEmpty()).build());
                         observer.onCompleted();
                     }
 
@@ -80,10 +81,23 @@ class GrpcNodesApiTest {
                 })
                 .addService(new FileFolderServiceGrpc.FileFolderServiceImplBase() {
 
+                    @Override public void createProjected(CreateNodeRequest request, StreamObserver<Node> observer) {
+                        assertEquals("cm:folder", request.getType());
+                        assertEquals("Title", request.getPropertiesOrThrow("cm:title").getValues(0).getStringValue());
+                        assertEquals(List.of("name"), request.getFields().getPathsList());
+                        observer.onNext(snapshot());
+                        observer.onCompleted();
+                    }
+
                     @Override public void list(ListChildrenRequest request, StreamObserver<ListChildrenResponse> observer) {
                         calls.incrementAndGet();
                         listing.set(request);
                         val page = ListChildrenResponse.newBuilder().setTotalItems(total).setHasMoreItems(!empty);
+                        if (request.hasNavigation()) {
+                            page.setNavigationApplied(true);
+                            if (request.getNavigation().getIncludeSource())
+                                page.setSource(snapshot());
+                        }
                         if (!empty)
                             page.addEntries(snapshot());
                         observer.onNext(page.build());
@@ -341,21 +355,38 @@ class GrpcNodesApiTest {
     }
 
     @Test
+    void navigationAndSourceUseTheExtendedRepositoryRequest() {
+        api.getNode("doc", null, "folder/child", List.of("id"));
+        assertEquals("folder/child", reading.get().getRelativePath());
+        val page = api.listNodeChildren("doc", 0, 10, List.of("name DESC"), "(isFile = true)", null, "folder", true, List.of("id"));
+        val options = listing.get().getNavigation();
+        assertEquals("folder", options.getRelativePath());
+        assertEquals(ListNavigation.Kind.FILES, options.getKind());
+        assertTrue(options.getDescending());
+        assertEquals("doc", page.getBody().getList().getSource().getId());
+    }
+
+    @Test
+    void createUsesProjectedMutationAndRejectsUnsupportedOptions() {
+        val body = new NodeBodyCreate().name("folder").nodeType("cm:folder").properties(Map.of("cm:title", "Title"));
+        val response = api.createNode("doc", body, false, null, null, null, List.of("name"));
+        assertEquals(201, response.getStatusCode().value());
+        assertEquals("file.txt", response.getBody().getEntry().getName());
+        assert501(() -> api.createNode("doc", body, true, null, null, null, List.of("name")));
+    }
+
+    @Test
     void unsupportedOptionsFailBeforeRepositoryWorkAndNeverFallBackToRest() {
         assert501(() -> api.getNode("doc", List.of("permissions"), null, List.of("id")));
-        assert501(() -> api.getNode("doc", null, "child", List.of("id")));
         assert501(() -> api.getNode("doc", null, null, List.of("path")));
         assert501(() -> api.deleteNode("doc", true));
-        assert501(() -> api.listNodeChildren("doc", 0, 100, List.of("name DESC"), null, null, null, false, List.of("id")));
-        assert501(() -> api.listNodeChildren("doc", 0, 100, null, "(isFile=true)", null, null, false, List.of("id")));
-        assert501(() -> api.listNodeChildren("doc", 0, 100, null, null, null, null, true, List.of("id")));
         assertEquals(0, calls.get());
     }
 
     @Test
     void everyOtherSdkNodesMethodExplicitlyReturns501() throws Exception {
         for (val method : NodesApi.class.getMethods()) {
-            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent").contains(method.getName()))
+            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent", "createNode", "updateNode", "copyNode", "moveNode").contains(method.getName()))
                 continue;
             val failure = assertThrows(InvocationTargetException.class, () -> method.invoke(api, new Object[method.getParameterCount()]));
             assertEquals(501, assertInstanceOf(FeignException.class, failure.getCause()).status(), method.getName());

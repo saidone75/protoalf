@@ -76,9 +76,19 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
             val countTotal = !request.hasCountTotal() || request.getCountTotal();
             val paging = new PagingRequest(request.getSkipCount(), size);
             paging.setRequestTotalCountMax(countTotal ? Integer.MAX_VALUE : 0);
-            val page = services.getFileFolderService().list(support.ref(request.getNodeRef()), true, true, null, null, List.of(new Pair<>(ContentModel.PROP_NAME, true)), paging);
+            val navigation = request.getNavigation();
+            if (navigation.getKind() == ListNavigation.Kind.UNRECOGNIZED)
+                throw new IllegalArgumentException("Unknown listing node kind");
+            val parent = support.ref(request.getNodeRef(), navigation.getRelativePath());
+            val page = services.getFileFolderService().list(parent, navigation.getKind() != ListNavigation.Kind.FOLDERS,
+                    navigation.getKind() != ListNavigation.Kind.FILES, null, null,
+                    List.of(new Pair<>(ContentModel.PROP_NAME, !navigation.getDescending())), paging);
             val total = countTotal ? page.getTotalResultCount() : null;
             val response = ListChildrenResponse.newBuilder().setHasMoreItems(page.hasMoreItems()).setTotalItems(total == null || total.getFirst() == null ? -1 : total.getFirst());
+            if (request.hasNavigation())
+                response.setNavigationApplied(true);
+            if (navigation.getIncludeSource())
+                response.setSource(mapper.map(parent, fields));
             val listing = mapper.listing(fields);
             for (val file : page.getPage()) response.addEntries(listing.map(file));
             return response.build();
@@ -97,6 +107,14 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
         support.write(observer, () -> mapper.map(writer.create(support.ref(request.getParentRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAspectsList(), request.hasContent() ? request.getContent() : null)));
     }
 
+    /** Applies the mutation and projects its result in the same transaction. */
+    @Override public void createProjected(CreateNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            val fields = NodeFields.from(request.getFields());
+            return mapper.map(writer.create(support.ref(request.getParentRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAspectsList(), request.hasContent() ? request.getContent() : null), fields);
+        });
+    }
+
     /**
      * Moves a node to another parent, optionally renaming it. A blank name preserves the current name.
      * Duplicate names, locks, permissions and hierarchy constraints are enforced by Alfresco.
@@ -108,6 +126,14 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
         support.write(observer, () -> mapper.map(writer.move(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName())));
     }
 
+    /** Applies the mutation and projects its result in the same transaction. */
+    @Override public void moveProjected(MoveNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            val fields = NodeFields.from(request.getFields());
+            return mapper.map(writer.move(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName()), fields);
+        });
+    }
+
     /**
      * Copies a node into a destination folder, optionally with a different name. Folder copy behavior is
      * delegated to Alfresco. A blank name preserves the original name.
@@ -117,5 +143,13 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
      */
     @Override public void copy(CopyNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> mapper.map(writer.copy(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName())));
+    }
+
+    /** Applies the mutation and projects its result in the same transaction. */
+    @Override public void copyProjected(CopyNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            val fields = NodeFields.from(request.getFields());
+            return mapper.map(writer.copy(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName()), fields);
+        });
     }
 }

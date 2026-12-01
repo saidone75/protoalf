@@ -95,8 +95,15 @@ public class FileFolderServiceClient {
      * @return the page with selected fields; node_ref is always included
      */
     public ListChildrenResponse list(String nodeRef, int skipCount, int maxItems, boolean countTotal, FieldMask fields) {
-        val request = ListChildrenRequest.newBuilder().setNodeRef(nodeRef).setSkipCount(skipCount).setMaxItems(maxItems).setCountTotal(countTotal).setFields(fields).build();
-        return support.call(stub, s -> s.list(request));
+        return list(nodeRef, skipCount, maxItems, countTotal, fields, null);
+    }
+
+    /** Lists a secured page with optional navigation, ordering and source selection. */
+    public ListChildrenResponse list(String nodeRef, int skipCount, int maxItems, boolean countTotal, FieldMask fields, ListNavigation navigation) {
+        val request = ListChildrenRequest.newBuilder().setNodeRef(nodeRef).setSkipCount(skipCount).setMaxItems(maxItems).setCountTotal(countTotal).setFields(fields);
+        if (navigation != null)
+            request.setNavigation(navigation);
+        return support.call(stub, s -> s.list(request.build()));
     }
 
     /**
@@ -154,4 +161,19 @@ public class FileFolderServiceClient {
     public Node copy(String nodeRef, String targetParentRef, String name) {
         return support.call(stub, s -> s.copy(CopyNodeRequest.newBuilder().setNodeRef(nodeRef).setTargetParentRef(targetParentRef).setName(name).build()));
     }
+    /** Applies a mutation and returns the selected fields from its transaction. */
+    public Node createProjected(CreateNodeRequest request) {
+        return support.call(stub, s -> s.createProjected(request));
+    }
+
+    /** Applies a mutation and returns the selected fields from its transaction. */
+    public Node moveProjected(MoveNodeRequest request) {
+        return support.call(stub, s -> s.moveProjected(request));
+    }
+
+    /** Applies a mutation and returns the selected fields from its transaction. */
+    public Node copyProjected(CopyNodeRequest request) {
+        return support.call(stub, s -> s.copyProjected(request));
+    }
+
 }

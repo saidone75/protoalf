@@ -6,21 +6,26 @@ This is an initial, partial implementation. **Unsupported operations and options
 
 | SDK operation | Implemented subset |
 |---|---|
-| `getNode` | Default complete metadata snapshot or explicit flat field selection; no `relativePath` |
-| `listNodeChildren` | Default basic metadata, pagination, exact totals and ascending name order; optional property/aspect includes and flat field selection; no filters, relative path or source expansion |
+| `getNode` | Default complete metadata snapshot or explicit flat field selection; supports relative paths under the supplied node |
+| `listNodeChildren` | Default basic metadata, pagination, exact totals and name order in both directions; supports relative paths, source expansion, file/folder filters, property/aspect includes and flat field selection |
 | `deleteNode` | Non-permanent deletion (`permanent=null` or `false`), returning 204 |
 | `getNodeContent` | Single-use Resource with MIME type, length, disposition and Last-Modified when available. Supports one byte range (206 or Feign 416), If-Modified-Since (304) and inline preview for selected MIME types. |
 | `updateNodeContent` | Streams the SDK byte array to replace existing content. Major version, version comment and rename options return 501. Requires a platform with ReplaceContent. |
+| `createNode` | Creates a file or folder with a name, type, optional aspects and scalar/list properties. Returns 201. |
+| `updateNode` | Renames, changes type or merges supported properties. Aspect replacement and ACL changes return 501. |
+| `copyNode`, `moveNode` | Copy or move to the supplied parent with an optional new name. Return 201 and 200 respectively. |
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
 
+Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Other write options, including creation auto-rename, version settings, ACLs and associations, remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
+
 ## Node read representations
 
 Single-node defaults include id, name, prefixed node type, file/folder classification, audit dates/users, readable parent id, content metadata, non-system aspects and properties. Listing defaults include the same basic metadata but omit properties and aspects unless requested with `include`. Content metadata contains MIME type/display name, byte size and encoding, never a content-store URL.
 
-Supported includes are `properties`, `aspectNames`, and qualified property names such as `cm:title` (for selecting listing properties). Single reads always make all non-system properties/aspects available, as REST does. Unsupported includes such as permissions, path, definition and allowable operations still return 501 before repository work. Relative paths, filters, source expansion and alternative ordering remain later navigation work.
+Supported includes are `properties`, `aspectNames`, and qualified property names such as `cm:title` (for selecting listing properties). Single reads always make all non-system properties/aspects available, as REST does. Unsupported includes such as permissions, path, definition and allowable operations still return 501 before repository work. The implemented listing filters are single predicates on isFile or isFolder. Other predicates and sort keys return 501. Relative paths use slash-separated names and reject empty, dot and parent segments. The platform resolves the path, filters and sorts before paginating.
 
 Supported flat fields are `id`, `name`, `nodeType`, `isFile`, `isFolder`, `createdAt`, `createdByUser`, `modifiedAt`, `modifiedByUser`, `parentId`, `content`, `properties` and `aspectNames`. Null, empty or blank selections use defaults. Comma-separated entries and combined selections are accepted. `fields` filters the available representation and does not implicitly enable listing includes: `fields=properties` alone does not fetch optional listing properties. Unknown field names are ignored, matching the REST bean filter; known unimplemented optional fields still return 501 instead of silently inventing data.
 

@@ -80,7 +80,7 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 2. **Complete navigation options, optional read metadata and node mutations.**
 
-    Add relative paths, filters, supported orderings, includeSource and remaining listing options. Extend optional includes/fields for path, permissions, definition, allowable operations and link/lock/favorite/direct-link flags and child association information using the corresponding secured repository services. Implement creation, metadata/content updates, copy and move, plus remaining deletion options, with explicit validation and REST-compatible transaction/error semantics.
+    Implemented relative path resolution, includeSource, name ordering in both directions and single file/folder predicates before pagination. Added projected create, update, copy and move RPCs that map their responses within the write transaction. Remaining work includes richer predicates and sort keys, optional path/ACL/definition/allowable operations and association/link/lock/favorite/direct-link metadata, dictionary-specific property conversions, aspect replacement, creation options and permanent deletion. Verify behavior and error semantics against live ACS.
 
 3. **Complete remaining property and locale compatibility.**
 
