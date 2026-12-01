@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.OffsetDateTime;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -91,7 +92,7 @@ class GrpcNodesApiTest {
                 }).addService(new ContentServiceGrpc.ContentServiceImplBase() {
 
                     @Override public void downloadContent(DownloadContentRequest request, StreamObserver<DownloadContentResponse> observer) {
-                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(ContentInfo.newBuilder().setSize(4).setMimetype("text/plain")).build());
+                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(ContentInfo.newBuilder().setSize(4).setMimetype("text/plain").setModifiedMillis(1500)).build());
                         observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("ab")).build());
                         observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("cd")).build());
                         observer.onCompleted();
@@ -135,7 +136,26 @@ class GrpcNodesApiTest {
         try (val input = response.getBody().getInputStream()) {
             assertArrayEquals(ByteString.copyFromUtf8("abcd").toByteArray(), input.readAllBytes());
         }
-        assert501(() -> contentApi.getNodeContent("doc", null, null, "bytes=0-1"));
+        val partial = contentApi.getNodeContent("doc", false, null, "bytes=1-2");
+        assertEquals(206, partial.getStatusCode().value());
+        assertEquals("bytes 1-2/4", partial.getHeaders().getFirst("Content-Range"));
+        assertEquals(2, partial.getHeaders().getContentLength());
+        assertTrue(partial.getHeaders().getContentDisposition().isInline());
+        try (val input = partial.getBody().getInputStream()) {
+            assertArrayEquals(ByteString.copyFromUtf8("bc").toByteArray(), input.readAllBytes());
+        }
+        val suffix = contentApi.getNodeContent("doc", null, null, "bytes=-1");
+        try (val input = suffix.getBody().getInputStream()) {
+            assertEquals('d', input.read());
+            assertEquals(-1, input.read());
+        }
+        val invalid = assertThrows(FeignException.class, () -> contentApi.getNodeContent("doc", null, null, "bytes=4-"));
+        assertEquals(416, invalid.status());
+        assertEquals(List.of("bytes */4"), List.copyOf(invalid.responseHeaders().get("content-range")));
+        val unchanged = contentApi.getNodeContent("doc", null, OffsetDateTime.parse("1970-01-01T00:00:01Z"), null);
+        assertEquals(304, unchanged.getStatusCode().value());
+        assertEquals(1000, unchanged.getHeaders().getLastModified());
+        assertNull(unchanged.getBody());
     }
 
     @Test

@@ -21,8 +21,14 @@ import org.springframework.core.io.InputStreamResource;
 import org.saidone.unrest.client.ContentServiceClient;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Set;
+import java.util.Locale;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -117,21 +123,58 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
     @Override public ResponseEntity<Resource> getNodeContent(String nodeId, Boolean attachment, OffsetDateTime ifModifiedSince, String range) {
         val operation = "NodesApi#getNodeContent";
         validateId(nodeId, operation);
-        if (contents == null || ifModifiedSince != null || range != null || Boolean.FALSE.equals(attachment))
+        if (contents == null)
             throw SdkErrors.notImplemented(operation);
         try {
-            val name = nodes.getNode(nodeId, new SdkNodeSelection(List.of("name"), null, true, operation).mask()).getName();
-            val disposition = ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build();
+            val selected = new SdkNodeSelection(List.of("name"), null, true, operation);
+            val snapshot = nodes.getNode(nodeId, selected.mask());
             val download = contents.openDownload(nodeId);
-            val info = download.info();
-            val resource = new InputStreamResource(download.stream());
-            val response = ResponseEntity.ok().contentType(contentType(info.getMimetype()))
-                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
-            if (info.getSize() >= 0)
-                response.contentLength(info.getSize());
-            return response.body(resource);
+            val stream = download.stream();
+            boolean handedOff = false;
+            try {
+                val headers = new HttpHeaders();
+                val info = download.info();
+                val size = info.getSize();
+                val modified = info.hasModifiedMillis()
+                        ? Instant.ofEpochMilli(info.getModifiedMillis()).truncatedTo(ChronoUnit.SECONDS) : null;
+                if (modified != null)
+                    headers.setLastModified(modified.toEpochMilli());
+                if (ifModifiedSince != null && modified == null)
+                    throw SdkErrors.notImplemented(operation);
+                if (ifModifiedSince != null && !modified.isAfter(ifModifiedSince.toInstant()))
+                    return ResponseEntity.status(304).headers(headers).build();
+
+                val type = contentType(download.info().getMimetype());
+                val inline = Boolean.FALSE.equals(attachment) && previewable(type);
+                val disposition = inline ? ContentDisposition.inline() : ContentDisposition.attachment();
+                headers.setContentDisposition(disposition.filename(snapshot.getName(), StandardCharsets.UTF_8).build());
+                headers.setContentType(type);
+                headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
+
+                ResponseEntity<Resource> response;
+                if (range == null) {
+                    if (size >= 0)
+                        headers.setContentLength(size);
+                    response = ResponseEntity.ok().headers(headers).body(new InputStreamResource(stream));
+                } else {
+                    val selection = SdkContentRange.parse(range, size);
+                    if (selection == null) {
+                        throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? "bytes */" + size : null);
+                    }
+                    headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + selection.start() + "-" + selection.end() + "/" + size);
+                    headers.setContentLength(selection.length());
+                    response = ResponseEntity.status(206).headers(headers).body(new InputStreamResource(selection.stream(stream)));
+                }
+                handedOff = true;
+                return response;
+            } finally {
+                if (!handedOff)
+                    stream.close();
+            }
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot close SDK download", e);
         }
     }
 
@@ -151,6 +194,12 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e);
         }
+    }
+
+    private static final Set<String> PREVIEW_TYPES = Set.of("application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp", "text/plain");
+
+    private static boolean previewable(MediaType type) {
+        return PREVIEW_TYPES.contains((type.getType() + "/" + type.getSubtype()).toLowerCase(Locale.ROOT));
     }
 
     private static MediaType contentType(String mimetype) {

@@ -9,10 +9,12 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `getNode` | Default complete metadata snapshot or explicit flat field selection; no `relativePath` |
 | `listNodeChildren` | Default basic metadata, pagination, exact totals and ascending name order; optional property/aspect includes and flat field selection; no filters, relative path or source expansion |
 | `deleteNode` | Non-permanent deletion (`permanent=null` or `false`), returning 204 |
-| `getNodeContent` | Full binary download as a single-use Resource. Close the stream after use. Attachment headers, MIME type and known length are supplied. Inline preview, ranges and conditional requests return 501. |
+| `getNodeContent` | Single-use Resource with MIME type, length, disposition and Last-Modified when available. Supports one byte range (206 or Feign 416), If-Modified-Since (304) and inline preview for selected MIME types. |
 | `updateNodeContent` | Streams the SDK byte array to replace existing content. Major version, version comment and rename options return 501. Requires a platform with ReplaceContent. |
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
+
+SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The adapter skips the prefix on the existing gRPC stream and cancels it after the requested bytes, so late ranges still transfer the prefix. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
 
 ## Node read representations
 
@@ -56,7 +58,7 @@ For applications without the SDK starter, instantiate `new GrpcNodesApi(nodes, f
 
 ## Errors and compatibility limits
 
-Supported operations map common gRPC failures into the SDK's **default Feign exception hierarchy**, with a sanitized JSON body. Mappings include 400, 401, 403, 404, 409, 429, 501, 503 and 504. A failed deletion precondition maps to 409. The request stored in the exception has a synthetic `grpc://unrest/sdk/...` URL; it is not an HTTP request and contains no credentials. Server exception descriptions are not copied to the response. Custom Feign `ErrorDecoder`, retry policies and HTTP response headers/conditional requests are not reproduced.
+Supported operations map common gRPC failures into the SDK's **default Feign exception hierarchy**, with a sanitized JSON body. Mappings include 400, 401, 403, 404, 409, 429, 501, 503 and 504. A failed deletion precondition maps to 409. The request stored in the exception has a synthetic `grpc://unrest/sdk/...` URL; it is not an HTTP request and contains no credentials. Server exception descriptions are not copied to the response. Custom Feign `ErrorDecoder`, retry policies and other HTTP response details remain outside the current compatibility coverage.
 
 Contract tests use original SDK types, in-process gRPC services and Spring contexts, including FactoryBean products. They cover default node/list metadata, optional includes, field filtering, typed property/date/user mapping, minimal backend projections, pagination/deletion, preflight rejection of unsupported options, all remaining NodesApi methods returning 501, error mapping, opt-in/disabled wiring and absence of REST delegation. Live Alfresco comparisons and a matrix of SDK minor versions remain outstanding. No benchmark was run for this implementation.
 

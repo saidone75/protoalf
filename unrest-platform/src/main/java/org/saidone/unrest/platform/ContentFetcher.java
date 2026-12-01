@@ -30,6 +30,7 @@ import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
 import java.util.Map;
+import java.util.Date;
 import java.util.Objects;
 
 /**
@@ -116,7 +117,7 @@ final class ContentFetcher {
      * @return download metadata and an optional reader; null reader means no stored content
      * @throws IllegalArgumentException if the node is not a document
      */
-    ContentStream open(NodeRef ref) {
+    ContentStream open(NodeRef ref, boolean includeModified) {
         val nodes = services.getNodeService();
         if (!services.getDictionaryService().isSubClass(nodes.getType(ref), ContentModel.TYPE_CONTENT))
             throw new IllegalArgumentException("Only documents (cm:content) have content");
@@ -124,6 +125,11 @@ final class ContentFetcher {
         if (reader == null || !reader.exists())
             return new ContentStream(ContentInfo.getDefaultInstance(), null);
         val info = ContentInfo.newBuilder().setMimetype(Objects.toString(reader.getMimetype(), "")).setEncoding(Objects.toString(reader.getEncoding(), "")).setSize(reader.getSize());
+        if (includeModified) {
+            val modified = nodes.getProperty(ref, ContentModel.PROP_MODIFIED);
+            if (modified instanceof Date)
+                info.setModifiedMillis(((Date) modified).getTime());
+        }
         return new ContentStream(info.build(), reader);
     }
 

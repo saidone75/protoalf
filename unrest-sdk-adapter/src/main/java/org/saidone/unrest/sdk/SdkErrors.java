@@ -7,6 +7,7 @@ import io.grpc.StatusRuntimeException;
 import lombok.val;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +23,10 @@ final class SdkErrors {
 
     static FeignException invalid(String operation) {
         return error(operation, 400, "Invalid request parameters");
+    }
+
+    static FeignException rangeNotSatisfiable(String operation, String contentRange) {
+        return error(operation, 416, "Requested byte range is not satisfiable", contentRange);
     }
 
     static FeignException from(String operation, StatusRuntimeException failure) {
@@ -42,6 +47,12 @@ final class SdkErrors {
     }
 
     private static FeignException error(String operation, int status, String summary) {
+        return error(operation, status, summary, null);
+    }
+
+    private static FeignException error(String operation, int status, String summary, String contentRange) {
+        val headers = contentRange == null ? Map.<String, Collection<String>>of("Content-Type", List.of("application/json"))
+                : Map.<String, Collection<String>>of("Content-Type", List.of("application/json"), "Content-Range", List.of(contentRange));
         val name = operation.substring(operation.lastIndexOf('#') + 1);
         val method = name.startsWith("get") || name.startsWith("list") ? Request.HttpMethod.GET
                 : name.startsWith("delete") ? Request.HttpMethod.DELETE
@@ -50,7 +61,7 @@ final class SdkErrors {
                 Map.of(), new byte[0], StandardCharsets.UTF_8, null);
         val body = "{\"error\":{\"statusCode\":" + status + ",\"briefSummary\":\"" + summary + "\"}}";
         return FeignException.errorStatus(operation, Response.builder().request(request).status(status)
-                .reason(summary).headers(Map.of("Content-Type", List.of("application/json")))
+                .reason(summary).headers(headers)
                 .body(body, StandardCharsets.UTF_8).build());
     }
 }

@@ -134,7 +134,7 @@ public class ContentServiceClient {
         val context = Context.current().withCancellation();
         val previous = context.attach();
         try {
-            val parts = support.authenticated(stub, ticket).downloadContent(DownloadContentRequest.newBuilder().setNodeRef(nodeRef).build());
+            val parts = support.authenticated(stub, ticket).downloadContent(DownloadContentRequest.newBuilder().setNodeRef(nodeRef).setIncludeModified(true).build());
             if (!parts.hasNext())
                 throw Status.DATA_LOSS.withDescription("Missing download metadata").asRuntimeException();
             val header = parts.next();
