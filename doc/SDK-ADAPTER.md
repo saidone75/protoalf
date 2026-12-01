@@ -14,7 +14,7 @@ This is an initial, partial implementation. **Unsupported operations and options
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
-SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The adapter skips the prefix on the existing gRPC stream and cancels it after the requested bytes, so late ranges still transfer the prefix. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
+SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
 
 ## Node read representations
 

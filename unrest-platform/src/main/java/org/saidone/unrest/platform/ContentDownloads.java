@@ -8,8 +8,13 @@ import io.grpc.stub.StreamObserver;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.saidone.unrest.api.DownloadContentResponse;
+import org.saidone.unrest.api.DownloadRange;
+import org.saidone.unrest.api.ContentInfo;
 
 import java.io.IOException;
+import java.io.EOFException;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.io.InputStream;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -45,6 +50,10 @@ final class ContentDownloads implements AutoCloseable {
     }
 
     void start(ContentFetcher.ContentStream content, StreamObserver<DownloadContentResponse> response) {
+        start(content, null, response);
+    }
+
+    void start(ContentFetcher.ContentStream content, DownloadRange range, StreamObserver<DownloadContentResponse> response) {
         if (closed) {
             response.onError(Status.UNAVAILABLE.withDescription("Content service is stopping").asRuntimeException());
             return;
@@ -59,7 +68,7 @@ final class ContentDownloads implements AutoCloseable {
         }
         @SuppressWarnings("unchecked")
         var observer = (ServerCallStreamObserver<DownloadContentResponse>) response;
-        var download = new Download(content, observer);
+        var download = new Download(content, observer, range);
         active.add(download);
         try {
             observer.setOnCancelHandler(download::cancel);
@@ -69,6 +78,32 @@ final class ContentDownloads implements AutoCloseable {
         } catch (RuntimeException e) {
             download.fail(e);
         }
+    }
+
+    private static ContentInfo selectRange(ContentInfo info, DownloadRange range) {
+        val result = info.toBuilder().setRangeLength(0);
+        val size = info.getSize();
+        if (size <= 0)
+            return result.build();
+        long start;
+        long end = size - 1;
+        switch (range.getOriginCase()) {
+            case START:
+                start = range.getStart();
+                if (range.hasEnd())
+                    end = Math.min(end, range.getEnd());
+                break;
+            case SUFFIX:
+                if (range.getSuffix() <= 0 || range.hasEnd())
+                    return result.build();
+                start = size - Math.min(size, range.getSuffix());
+                break;
+            default:
+                return result.build();
+        }
+        if (start < 0 || start > end)
+            return result.build();
+        return result.setRangeOffset(start).setRangeLength(end - start + 1).build();
     }
 
     @Override public void close() {
@@ -85,13 +120,17 @@ final class ContentDownloads implements AutoCloseable {
         private final AtomicBoolean scheduled = new AtomicBoolean();
         private final AtomicReference<InputStream> input = new AtomicReference<>();
         // The pump alone owns these fields. At most one task runs for a transfer at a time.
+        private final ContentInfo info;
+        private long remaining;
         private boolean headerSent;
         private byte[] buffer;
         private ByteString pending;
 
-        Download(ContentFetcher.ContentStream content, ServerCallStreamObserver<DownloadContentResponse> observer) {
+        Download(ContentFetcher.ContentStream content, ServerCallStreamObserver<DownloadContentResponse> observer, DownloadRange range) {
             this.content = content;
             this.observer = observer;
+            this.info = range == null ? content.info : selectRange(content.info, range);
+            this.remaining = info.hasRangeLength() ? info.getRangeLength() : -1;
         }
 
         void schedule() {
@@ -112,9 +151,9 @@ final class ContentDownloads implements AutoCloseable {
                         return;
                     }
                     if (!headerSent) {
-                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(content.info).build());
+                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(info).build());
                         headerSent = true;
-                        if (content.reader == null) {
+                        if (content.reader == null || remaining == 0) {
                             complete();
                             return;
                         }
@@ -123,31 +162,45 @@ final class ContentDownloads implements AutoCloseable {
                     if (pending == null) {
                         var stream = input.get();
                         if (stream == null) {
-                            stream = content.reader.getContentInputStream();
+                            val offset = info.getRangeOffset();
+                            val channel = offset > 0 ? content.reader.getReadableChannel() : null;
+                            stream = channel == null ? content.reader.getContentInputStream() : Channels.newInputStream(channel);
                             input.set(stream);
-                            // Cancellation may have happened while the reader was opening.
+                            // Register the stream before positioning so cancellation can interrupt I/O.
                             if (finished.get()) {
                                 closeInput();
                                 return;
                             }
+                            if (channel instanceof SeekableByteChannel)
+                                ((SeekableByteChannel) channel).position(offset);
+                            else if (offset > 0)
+                                ContentFetcher.skipFully(stream, offset);
                         }
                         if (buffer == null) {
-                            val size = content.info.getSize();
+                            val size = remaining >= 0 ? remaining : info.getSize();
                             buffer = new byte[size > 0 ? (int) Math.min(size, GrpcContentService.DOWNLOAD_CHUNK_SIZE) : FALLBACK_BUFFER_SIZE];
                         }
-                        int count = stream.read(buffer);
+                        val count = remaining < 0 ? stream.read(buffer) : stream.read(buffer, 0, (int) Math.min(buffer.length, remaining));
                         if (finished.get()) return;
                         if (count == -1) {
+                            if (remaining > 0)
+                                throw new EOFException("Content ended before the requested range");
                             complete();
                             return;
                         }
                         if (count == 0) continue;
+                        if (remaining > 0)
+                            remaining -= count;
                         pending = ByteString.copyFrom(buffer, 0, count);
                     }
                     // Readiness may change while disk I/O is in progress. Retain at most one unsent chunk.
                     if (!finished.get() && observer.isReady()) {
                         observer.onNext(DownloadContentResponse.newBuilder().setData(pending).build());
                         pending = null;
+                        if (remaining == 0) {
+                            complete();
+                            return;
+                        }
                     }
                 }
             } catch (IOException | RuntimeException e) {

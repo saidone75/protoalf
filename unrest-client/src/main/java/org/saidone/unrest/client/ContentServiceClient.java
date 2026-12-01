@@ -116,9 +116,18 @@ public class ContentServiceClient {
 
     /** Opens a pull-based download. Close its stream even when the response is only partially consumed. */
     public Download openDownload(String nodeRef) {
+        return openDownload(nodeRef, null);
+    }
+
+    /** Opens a download with an optional server-side byte range. */
+    public Download openDownload(String nodeRef, DownloadRange range) {
+        val builder = DownloadContentRequest.newBuilder().setNodeRef(nodeRef).setIncludeModified(true);
+        if (range != null)
+            builder.setRange(range);
+        val request = builder.build();
         val ticket = support.ticket();
         try {
-            return openDownload(nodeRef, ticket);
+            return openDownload(request, ticket);
         } catch (StatusRuntimeException e) {
             if (e.getStatus().getCode() != Status.Code.UNAUTHENTICATED)
                 throw e;
@@ -126,15 +135,15 @@ public class ContentServiceClient {
             val renewed = support.ticket();
             if (renewed.equals(ticket))
                 throw e;
-            return openDownload(nodeRef, renewed);
+            return openDownload(request, renewed);
         }
     }
 
-    private Download openDownload(String nodeRef, String ticket) {
+    private Download openDownload(DownloadContentRequest request, String ticket) {
         val context = Context.current().withCancellation();
         val previous = context.attach();
         try {
-            val parts = support.authenticated(stub, ticket).downloadContent(DownloadContentRequest.newBuilder().setNodeRef(nodeRef).setIncludeModified(true).build());
+            val parts = support.authenticated(stub, ticket).downloadContent(request);
             if (!parts.hasNext())
                 throw Status.DATA_LOSS.withDescription("Missing download metadata").asRuntimeException();
             val header = parts.next();

@@ -128,7 +128,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         try {
             val selected = new SdkNodeSelection(List.of("name"), null, true, operation);
             val snapshot = nodes.getNode(nodeId, selected.mask());
-            val download = contents.openDownload(nodeId);
+            val download = contents.openDownload(nodeId, range == null ? null : SdkContentRange.parse(range));
             val stream = download.stream();
             boolean handedOff = false;
             try {
@@ -157,13 +157,15 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
                         headers.setContentLength(size);
                     response = ResponseEntity.ok().headers(headers).body(new InputStreamResource(stream));
                 } else {
-                    val selection = SdkContentRange.parse(range, size);
-                    if (selection == null) {
+                    if (!info.hasRangeLength())
+                        throw SdkErrors.notImplemented(operation);
+                    val length = info.getRangeLength();
+                    if (length == 0)
                         throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? "bytes */" + size : null);
-                    }
-                    headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + selection.start() + "-" + selection.end() + "/" + size);
-                    headers.setContentLength(selection.length());
-                    response = ResponseEntity.status(206).headers(headers).body(new InputStreamResource(selection.stream(stream)));
+                    val start = info.getRangeOffset();
+                    headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + (start + length - 1) + "/" + size);
+                    headers.setContentLength(length);
+                    response = ResponseEntity.status(206).headers(headers).body(new InputStreamResource(stream));
                 }
                 handedOff = true;
                 return response;

@@ -4,6 +4,9 @@ import io.grpc.Status;
 import io.grpc.stub.ServerCallStreamObserver;
 import lombok.val;
 import org.alfresco.service.cmr.repository.ContentReader;
+import org.saidone.unrest.api.DownloadRange;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
 import org.saidone.unrest.api.ContentInfo;
 import org.saidone.unrest.api.DownloadContentResponse;
@@ -23,6 +26,37 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ContentDownloadsTest {
+
+    @Test
+    void rangeSeeksToOffsetAndOnlyReadsAndEmitsSelectedBytes() throws Exception {
+        val channel = mock(SeekableByteChannel.class);
+        when(channel.isOpen()).thenReturn(true);
+        when(channel.read(any(ByteBuffer.class))).thenAnswer(call -> {
+            val buffer = (ByteBuffer) call.getArgument(0);
+            assertEquals(2, buffer.remaining());
+            buffer.put((byte) 7).put((byte) 8);
+            return 2;
+        });
+        val reader = mock(ContentReader.class);
+        when(reader.getReadableChannel()).thenReturn(channel);
+        val response = new Response();
+        response.ready.set(true);
+        try (val downloads = new ContentDownloads(1)) {
+            downloads.start(new ContentFetcher.ContentStream(ContentInfo.newBuilder().setSize(10000).build(), reader),
+                    DownloadRange.newBuilder().setStart(9998).build(), response);
+            await(response.terminal);
+            assertNull(response.error);
+            assertTrue(response.completed);
+            assertEquals(2, response.messages.size());
+            assertEquals(9998, response.messages.get(0).getInfo().getRangeOffset());
+            assertEquals(2, response.messages.get(0).getInfo().getRangeLength());
+            assertArrayEquals(new byte[] {7, 8}, response.messages.get(1).getData().toByteArray());
+            val order = inOrder(channel);
+            order.verify(channel).position(9998);
+            order.verify(channel).read(any(ByteBuffer.class));
+            order.verify(channel).close();
+        }
+    }
 
     @Test
     void smallContentUsesSmallBufferAndReadsUntilEofDespiteShortReads() throws Exception {

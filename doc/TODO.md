@@ -76,7 +76,7 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 1. **Complete HTTP and versioning semantics for SDK content access.**
 
-    Implemented full downloads as single-use Resource streams and bounded gRPC replacement of the SDK byte array. The new ReplaceContent RPC reuses retryable upload staging. Downloads now support single byte ranges, If-Modified-Since and inline preview for selected MIME types. Remaining work includes server-side range positioning to avoid transferring the prefix, version comments, major versions, renames and live REST parity for MIME/encoding and version behavior. Unsupported options return 501.
+    Implemented full downloads as single-use Resource streams and bounded gRPC replacement of the SDK byte array. The new ReplaceContent RPC reuses retryable upload staging. Downloads now support single byte ranges, If-Modified-Since and inline preview for selected MIME types. The platform now positions ranges on the storage channel when supported, otherwise skipping locally. Only the selected payload crosses gRPC. Remaining work includes version comments, major versions, renames and live REST parity for MIME/encoding and version behavior. Unsupported options return 501.
 
 2. **Complete navigation options, optional read metadata and node mutations.**
 

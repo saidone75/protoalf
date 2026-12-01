@@ -92,6 +92,29 @@ class GrpcNodesApiTest {
                 }).addService(new ContentServiceGrpc.ContentServiceImplBase() {
 
                     @Override public void downloadContent(DownloadContentRequest request, StreamObserver<DownloadContentResponse> observer) {
+                        if (request.hasRange()) {
+                            val range = request.getRange();
+                            val info = ContentInfo.newBuilder().setSize(4).setMimetype("text/plain").setModifiedMillis(1500);
+                            String payload;
+                            if (range.hasSuffix()) {
+                                assertEquals(1, range.getSuffix());
+                                info.setRangeOffset(3).setRangeLength(1);
+                                payload = "d";
+                            } else if (range.getStart() == 1) {
+                                assertEquals(2, range.getEnd());
+                                info.setRangeOffset(1).setRangeLength(2);
+                                payload = "bc";
+                            } else {
+                                assertEquals(4, range.getStart());
+                                info.setRangeLength(0);
+                                payload = "";
+                            }
+                            observer.onNext(DownloadContentResponse.newBuilder().setInfo(info).build());
+                            if (!payload.isEmpty())
+                                observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8(payload)).build());
+                            observer.onCompleted();
+                            return;
+                        }
                         observer.onNext(DownloadContentResponse.newBuilder().setInfo(ContentInfo.newBuilder().setSize(4).setMimetype("text/plain").setModifiedMillis(1500)).build());
                         observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("ab")).build());
                         observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("cd")).build());

@@ -156,7 +156,7 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
             observer.onError(e);
             return;
         }
-        downloads.start(content, observer);
+        downloads.start(content, request.hasRange() ? request.getRange() : null, observer);
     }
 
     /** Cancels active transfers and releases download workers and upload staging resources. */

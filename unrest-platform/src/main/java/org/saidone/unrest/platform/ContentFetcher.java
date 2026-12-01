@@ -273,7 +273,7 @@ final class ContentFetcher {
      * @throws EOFException if the stream ends before all requested bytes are skipped
      * @throws IOException if advancing or reading the stream fails
      */
-    private static void skipFully(InputStream in, long n) throws IOException {
+    static void skipFully(InputStream in, long n) throws IOException {
         while (n > 0) {
             val skipped = in.skip(n);
             if (skipped > 0)
