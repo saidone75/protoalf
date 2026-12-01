@@ -45,6 +45,8 @@ service ContentService {
  rpc GetWriter(UpdateContentRequest) returns (Node);
  // Streaming extensions for downloads and creation of large documents.
  rpc DownloadContent(DownloadContentRequest) returns (stream DownloadContentResponse);
+ // For replacement, header.parent_ref identifies the existing document.
+ rpc ReplaceContent(stream UploadContentRequest) returns (Node);
  rpc UploadContent(stream UploadContentRequest) returns (Node);
 }
 
