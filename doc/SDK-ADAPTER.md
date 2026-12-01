@@ -35,6 +35,12 @@ Blank/invalid node IDs and invalid pagination return 400. Pagination defaults ar
 
 The platform exposes optional typed `Node.metadata` for enriched read representations, selected explicitly through a Node field mask. Legacy core responses and `*` remain unchanged and do not perform these additional lookups. `GetNodeRequest.fields` now supports minimal id/name reads, and listings request only the required core fields plus metadata when needed. This increment requires matching client/platform code for enriched responses; older servers can still serve id/name projections, but missing metadata causes an explicit 501 for enriched requests rather than a misleading partial snapshot.
 
+## Write response fields
+
+Create, update, copy, move and content writes default to the standard Alfresco REST node representation. The gRPC response carries the reference, name, type and readable parent in the core fields, and the REST metadata in `Node.metadata`. Raw repository properties and aspects can be requested explicitly with a gRPC field mask. An empty mask returns only `node_ref`. The existing `*` mask returns the complete core snapshot, including raw properties and aspects. Request `metadata` explicitly when using a custom mask that needs the REST representation.
+
+SDK writes use the SDK `fields` and supported `include` options to map the result to the original DTO. Content replacement forwards the field mask in its first streaming message. Unsupported REST expansions remain subject to the adapter's existing support limits.
+
 ## Existing SDK Spring Boot application
 
 Add `org.saidone:unrest-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.unrest.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.

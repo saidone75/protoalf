@@ -104,13 +104,13 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
      * @param observer receives one snapshot of the newly created node, or a gRPC error
      */
     @Override public void create(CreateNodeRequest request, StreamObserver<Node> observer) {
-        support.write(observer, () -> mapper.map(writer.create(support.ref(request.getParentRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAspectsList(), request.hasContent() ? request.getContent() : null)));
+        createProjected(request, observer);
     }
 
     /** Applies the mutation and projects its result in the same transaction. */
     @Override public void createProjected(CreateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
-            val fields = NodeFields.from(request.getFields());
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
             return mapper.map(writer.create(support.ref(request.getParentRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAspectsList(), request.hasContent() ? request.getContent() : null), fields);
         });
     }
@@ -123,13 +123,13 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
      * @param observer receives one snapshot of the moved node, or a gRPC error
      */
     @Override public void move(MoveNodeRequest request, StreamObserver<Node> observer) {
-        support.write(observer, () -> mapper.map(writer.move(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName())));
+        moveProjected(request, observer);
     }
 
     /** Applies the mutation and projects its result in the same transaction. */
     @Override public void moveProjected(MoveNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
-            val fields = NodeFields.from(request.getFields());
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
             return mapper.map(writer.move(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName()), fields);
         });
     }
@@ -142,13 +142,13 @@ public final class GrpcFileFolderService extends FileFolderServiceGrpc.FileFolde
      * @param observer receives one snapshot of the new copy, or a gRPC error
      */
     @Override public void copy(CopyNodeRequest request, StreamObserver<Node> observer) {
-        support.write(observer, () -> mapper.map(writer.copy(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName())));
+        copyProjected(request, observer);
     }
 
     /** Applies the mutation and projects its result in the same transaction. */
     @Override public void copyProjected(CopyNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
-            val fields = NodeFields.from(request.getFields());
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
             return mapper.map(writer.copy(support.ref(request.getNodeRef()), support.ref(request.getTargetParentRef()), request.getName()), fields);
         });
     }

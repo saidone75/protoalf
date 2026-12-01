@@ -290,7 +290,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             throw SdkErrors.invalid(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         try {
-            val node = contents.replaceContent(nodeId, "", "", new ByteArrayInputStream(body));
+            val node = contents.replaceContent(nodeId, "", "", new ByteArrayInputStream(body), selected.mask());
             return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e, errorDecoder);

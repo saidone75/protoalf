@@ -189,13 +189,13 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
      * @param observer receives one snapshot of the updated node, or a gRPC error
      */
     @Override public void updateNode(UpdateNodeRequest request, StreamObserver<Node> observer) {
-        support.write(observer, () -> mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList())));
+        updateNodeProjected(request, observer);
     }
 
     /** Applies the mutation and projects its result in the same transaction. */
     @Override public void updateNodeProjected(UpdateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
-            val fields = NodeFields.from(request.getFields());
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
             return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList()), fields);
         });
     }

@@ -19,6 +19,11 @@ class NodeFields {
     static final NodeFields FULL = new NodeFields(true, true, true, true, true, false);
     static final NodeFields DEFAULT = new NodeFields(true, true, false, true, false, false);
 
+    /** REST writes return standard node metadata, including properties and aspects. */
+    static NodeFields writeResponse(FieldMask mask) {
+        return mask == null ? new NodeFields(true, true, false, false, true, true) : from(mask);
+    }
+
     /** Null selects name/type/properties; an explicit empty mask requests identity only. */
     static NodeFields from(FieldMask mask) {
         if (mask == null)

@@ -103,6 +103,7 @@ message LoginResponse { string ticket = 1; }
 // NodeService
 // Omitted fields preserves the complete core snapshot. Explicit fields use Node projection semantics.
 message GetNodeRequest { string node_ref = 1; google.protobuf.FieldMask fields = 2; string relative_path = 3; }
+// Write fields omitted: REST metadata, name, type and readable parent. Empty: node_ref only.
 message UpdateNodeRequest { reserved 3, 5; reserved "property_values"; string node_ref = 1; string name = 2; string type = 4; repeated string add_aspects = 6; repeated string remove_aspects = 7; map<string, Property> properties = 8; google.protobuf.FieldMask fields = 9; }
 message DeleteNodeRequest { string node_ref = 1; }
 message DeleteNodeResponse { }
@@ -146,9 +147,10 @@ message DownloadContentRequest { string node_ref = 1; bool include_modified = 2;
 message DownloadRange { oneof origin { int64 start = 1; int64 suffix = 2; } optional int64 end = 3; }
 message DownloadContentResponse { oneof part { ContentInfo info = 1; bytes data = 2; } }
 message ContentInfo { string mimetype = 1; string encoding = 2; int64 size = 3; optional int64 modified_millis = 4; optional int64 range_offset = 5; optional int64 range_length = 6; }
-message UpdateContentRequest { string node_ref = 1; Content content = 2; }
+// Write responses default to REST node metadata. Explicit empty fields return only node_ref.
+message UpdateContentRequest { string node_ref = 1; Content content = 2; google.protobuf.FieldMask fields = 3; }
 message UploadContentRequest { oneof part { CreateDocumentHeader header = 1; bytes data = 2; } }
-message CreateDocumentHeader { reserved 4, 7; reserved "property_values"; string parent_ref = 1; string name = 2; string type = 3; string mimetype = 5; string encoding = 6; repeated string aspects = 8; map<string, Property> properties = 9; }
+message CreateDocumentHeader { reserved 4, 7; reserved "property_values"; string parent_ref = 1; string name = 2; string type = 3; string mimetype = 5; string encoding = 6; repeated string aspects = 8; map<string, Property> properties = 9; google.protobuf.FieldMask fields = 10; }
 
 // VersionService
 message ListVersionsRequest { string node_ref = 1; }

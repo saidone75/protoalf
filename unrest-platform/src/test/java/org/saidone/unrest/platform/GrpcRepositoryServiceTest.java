@@ -648,7 +648,7 @@ class GrpcRepositoryServiceTest {
                 val result = new Result<Node>();
                 Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
                     val upload = service.uploadContent(result);
-                    upload.onNext(HEADER.toBuilder().setHeader(HEADER.getHeader().toBuilder().setMimetype("text/plain")).build());
+                    upload.onNext(HEADER.toBuilder().setHeader(HEADER.getHeader().toBuilder().setMimetype("text/plain").setFields(com.google.protobuf.FieldMask.getDefaultInstance())).build());
                     upload.onNext(data("first"));
                     upload.onNext(data("second"));
                     verify(files, never()).create(any(), any(), any());
@@ -763,6 +763,45 @@ class GrpcRepositoryServiceTest {
         Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> new GrpcNodeService(services).setType(SetTypeRequest.newBuilder().setNodeRef("doc").build(), response));
         assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(response.error).getCode());
         verify(services.getNodeService(), never()).setType(any(), any());
+    }
+
+    @Test
+    void writeDefaultsReturnRestMetadataAndExplicitEmptyMaskReturnsOnlyIdentity() throws Exception {
+        val services = repository(mock(NodeLocatorService.class));
+        val nodes = services.getNodeService();
+        val files = mock(FileFolderService.class);
+        val namespaces = mock(NamespaceService.class);
+        val dictionary = mock(DictionaryService.class);
+        when(services.getFileFolderService()).thenReturn(files);
+        when(services.getNamespaceService()).thenReturn(namespaces);
+        when(services.getDictionaryService()).thenReturn(dictionary);
+        when(namespaces.getPrefixes(NamespaceService.CONTENT_MODEL_1_0_URI)).thenReturn(List.of("cm"));
+        when(dictionary.isSubClass(ContentModel.TYPE_FOLDER, ContentModel.TYPE_FOLDER)).thenReturn(true);
+        val ref = new NodeRef("workspace://SpacesStore/doc");
+        when(nodes.getProperties(ref)).thenReturn(Map.of(ContentModel.PROP_NAME, "renamed", ContentModel.PROP_TITLE, "Title"));
+        when(nodes.getAspects(ref)).thenReturn(Set.of(ContentModel.ASPECT_TITLED));
+        val request = UpdateNodeRequest.newBuilder().setNodeRef("doc").setName("renamed").build();
+        val service = new GrpcNodeService(services);
+        val defaults = new Result<Node>();
+        val identity = new Result<Node>();
+        val invalid = new Result<Node>();
+        val context = Context.current().withValue(TicketInterceptor.USER, "writer");
+        context.run(() -> service.updateNode(request, defaults));
+        assertNull(defaults.error);
+        assertEquals("cm:folder", defaults.value.getMetadata().getNodeType());
+        assertEquals(List.of("cm:titled"), defaults.value.getMetadata().getAspectsList());
+        assertTrue(defaults.value.getMetadata().containsProperties("cm:title"));
+        assertEquals(0, defaults.value.getPropertiesCount());
+        clearInvocations(nodes);
+        context.run(() -> service.updateNode(request.toBuilder().setFields(com.google.protobuf.FieldMask.getDefaultInstance()).build(), identity));
+        assertNull(identity.error);
+        assertEquals(Node.newBuilder().setNodeRef(ref.toString()).build(), identity.value);
+        verify(nodes, never()).getProperties(any());
+        verify(nodes, never()).getAspects(any());
+        context.run(() -> service.updateNode(request.toBuilder().setName("invalid")
+                .setFields(com.google.protobuf.FieldMask.newBuilder().addPaths("unknown")).build(), invalid));
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(invalid.error).getCode());
+        verify(files, never()).rename(ref, "invalid");
     }
 
     @Test

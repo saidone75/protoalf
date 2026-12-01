@@ -142,11 +142,9 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
     Reading or updating many nodes currently requires individual RPCs, ticket validations and transactions. Add batch reads and writes with bounded request/response sizes and explicit transaction boundaries. Define ordering, per-item errors, partial success and retry semantics before implementation. Benchmark batch sizes and concurrency; avoid a single transaction spanning an entire import or export.
 
-5. **Medium-high priority: make write responses lightweight.**
+5. **Measure selective write responses on live ACS.**
 
-    Sources: `unrest-platform/.../GrpcNodeService.java`, `GrpcFileFolderService.java`, `GrpcContentService.java`, and `NodeMapper.java`.
-
-    Creation, metadata changes and content writes map and return complete node snapshots. Let callers request only the resulting reference or an acknowledgement when they do not need the full node. Reuse selective response mapping to avoid unnecessary reads and serialization after mutations. Preserve the rule that responses are emitted only after successful transaction completion.
+    Compare the REST-aligned default response with identity-only and selected-field responses for node creation, updates, copy, move and content writes. Verify the default SDK DTOs against native REST responses and measure repository lookups, response sizes and latency. Use an explicit empty gRPC field mask to measure identity-only responses.
 
 6. **Follow-up: measure hybrid upload staging and large-file I/O.**
 
