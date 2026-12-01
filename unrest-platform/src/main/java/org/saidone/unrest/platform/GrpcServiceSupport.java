@@ -22,6 +22,8 @@ import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
 
 import java.util.Map;
+import java.util.List;
+import org.alfresco.service.cmr.model.FileNotFoundException;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -70,6 +72,22 @@ final class GrpcServiceSupport {
      * @throws StatusRuntimeException with NOT_FOUND if the alias has no node or the resolved node does not
      *     exist
      */
+    NodeRef ref(String value, String relativePath) {
+        val root = ref(value);
+        if (relativePath.isEmpty())
+            return root;
+        val segments = List.of(relativePath.split("/", -1));
+        for (val segment : segments) {
+            if (segment.isBlank() || segment.equals(".") || segment.equals(".."))
+                throw new IllegalArgumentException("Invalid relative path segment");
+        }
+        try {
+            return services.getFileFolderService().resolveNamePath(root, segments).getNodeRef();
+        } catch (FileNotFoundException e) {
+            throw Status.NOT_FOUND.withDescription("Relative path not found").asRuntimeException();
+        }
+    }
+
     NodeRef ref(String value) {
         if (value == null || value.isBlank())
             throw new IllegalArgumentException(USAGE);

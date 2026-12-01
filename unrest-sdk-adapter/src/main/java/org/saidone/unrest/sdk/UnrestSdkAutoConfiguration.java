@@ -1,6 +1,8 @@
 package org.saidone.unrest.sdk;
 
 import lombok.val;
+import feign.codec.ErrorDecoder;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.alfresco.core.handler.NodesApiClient;
 import org.saidone.unrest.client.FileFolderServiceClient;
@@ -33,12 +35,13 @@ public class UnrestSdkAutoConfiguration {
     /** Providers defer client creation until the regular SDK bean is post-processed. */
     @Bean
     static BeanPostProcessor unrestSdkNodesApiPostProcessor(ObjectProvider<NodeServiceClient> nodes,
-            ObjectProvider<FileFolderServiceClient> files, ObjectProvider<ContentServiceClient> contents) {
+            ObjectProvider<FileFolderServiceClient> files, ObjectProvider<ContentServiceClient> contents,
+            @Qualifier("unrestSdkErrorDecoder") ObjectProvider<ErrorDecoder> decoder) {
         return new BeanPostProcessor() {
 
             @Override public Object postProcessAfterInitialization(Object bean, String beanName) {
                 if (bean instanceof NodesApiClient && !(bean instanceof GrpcNodesApi))
-                    return new GrpcNodesApi(nodes.getObject(), files.getObject(), contents.getIfAvailable());
+                    return new GrpcNodesApi(nodes.getObject(), files.getObject(), contents.getIfAvailable(), decoder.getIfAvailable());
                 if (bean instanceof GrpcNodesApi || Proxy.isProxyClass(bean.getClass())
                         && Proxy.getInvocationHandler(bean) instanceof UnsupportedSdkClient)
                     return bean;

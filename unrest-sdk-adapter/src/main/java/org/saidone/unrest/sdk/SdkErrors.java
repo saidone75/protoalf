@@ -3,10 +3,13 @@ package org.saidone.unrest.sdk;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
+import feign.codec.ErrorDecoder;
+import java.lang.reflect.UndeclaredThrowableException;
 import io.grpc.StatusRuntimeException;
 import lombok.val;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -24,7 +27,11 @@ final class SdkErrors {
         return error(operation, 400, "Invalid request parameters");
     }
 
-    static FeignException from(String operation, StatusRuntimeException failure) {
+    static RuntimeException rangeNotSatisfiable(String operation, String contentRange, ErrorDecoder decoder) {
+        return decode(operation, response(operation, 416, "Requested byte range is not satisfiable", contentRange), decoder);
+    }
+
+    static RuntimeException from(String operation, StatusRuntimeException failure, ErrorDecoder decoder) {
         val status = switch (failure.getStatus().getCode()) {
             case INVALID_ARGUMENT, OUT_OF_RANGE -> 400;
             case UNAUTHENTICATED -> 401;
@@ -38,10 +45,27 @@ final class SdkErrors {
             case DEADLINE_EXCEEDED -> 504;
             default -> 500;
         };
-        return error(operation, status, "UnRest repository call failed");
+        return decode(operation, response(operation, status, "UnRest repository call failed", null), decoder);
     }
 
     private static FeignException error(String operation, int status, String summary) {
+        return FeignException.errorStatus(operation, response(operation, status, summary, null));
+    }
+
+    private static RuntimeException decode(String operation, Response response, ErrorDecoder decoder) {
+        if (decoder == null)
+            return FeignException.errorStatus(operation, response);
+        val decoded = decoder.decode(operation, response);
+        if (decoded == null)
+            return FeignException.errorStatus(operation, response);
+        if (decoded instanceof RuntimeException runtime)
+            return runtime;
+        return new UndeclaredThrowableException(decoded);
+    }
+
+    private static Response response(String operation, int status, String summary, String contentRange) {
+        val headers = contentRange == null ? Map.<String, Collection<String>>of("Content-Type", List.of("application/json"))
+                : Map.<String, Collection<String>>of("Content-Type", List.of("application/json"), "Content-Range", List.of(contentRange));
         val name = operation.substring(operation.lastIndexOf('#') + 1);
         val method = name.startsWith("get") || name.startsWith("list") ? Request.HttpMethod.GET
                 : name.startsWith("delete") ? Request.HttpMethod.DELETE
@@ -49,8 +73,8 @@ final class SdkErrors {
         val request = Request.create(method, "grpc://unrest/sdk/" + operation.replace('#', '/'),
                 Map.of(), new byte[0], StandardCharsets.UTF_8, null);
         val body = "{\"error\":{\"statusCode\":" + status + ",\"briefSummary\":\"" + summary + "\"}}";
-        return FeignException.errorStatus(operation, Response.builder().request(request).status(status)
-                .reason(summary).headers(Map.of("Content-Type", List.of("application/json")))
-                .body(body, StandardCharsets.UTF_8).build());
+        return Response.builder().request(request).status(status)
+                .reason(summary).headers(headers)
+                .body(body, StandardCharsets.UTF_8).build();
     }
 }

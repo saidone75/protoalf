@@ -148,7 +148,12 @@ public class NodeServiceClient {
 
     /** Reads explicitly selected node fields; an empty mask returns identity only. */
     public Node getNode(String nodeRef, FieldMask fields) {
-        return support.call(stub, s -> s.getNode(GetNodeRequest.newBuilder().setNodeRef(nodeRef).setFields(fields).build()));
+        return getNode(nodeRef, fields, "");
+    }
+
+    /** Resolves a relative path under the supplied node before mapping the result. */
+    public Node getNode(String nodeRef, FieldMask fields, String relativePath) {
+        return support.call(stub, s -> s.getNode(GetNodeRequest.newBuilder().setNodeRef(nodeRef).setFields(fields).setRelativePath(relativePath).build()));
     }
 
     /**
@@ -200,7 +205,18 @@ public class NodeServiceClient {
         support.call(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
     }
 
+    /** Deletes a node without retrying the request after a failure. */
+    public void deleteNodeOnce(String nodeRef) {
+        support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
+    }
+
     private static NodeRefRequest nodeRef(String nodeRef) {
         return NodeRefRequest.newBuilder().setNodeRef(nodeRef).build();
     }
+
+    /** Applies a mutation and returns the selected fields from its transaction. */
+    public Node updateNodeProjected(UpdateNodeRequest request) {
+        return support.callOnce(stub, s -> s.updateNodeProjected(request));
+    }
+
 }

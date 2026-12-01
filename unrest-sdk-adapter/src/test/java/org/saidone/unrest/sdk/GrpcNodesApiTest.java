@@ -1,6 +1,7 @@
 package org.saidone.unrest.sdk;
 
 import feign.FeignException;
+import org.alfresco.core.model.NodeBodyCreate;
 import feign.Request;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.grpc.ManagedChannel;
@@ -29,6 +30,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.OffsetDateTime;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -63,7 +65,7 @@ class GrpcNodesApiTest {
                             observer.onError(failure.get().withDescription("private-detail").asRuntimeException());
                             return;
                         }
-                        observer.onNext(snapshot());
+                        observer.onNext(snapshot().toBuilder().setRelativePathResolved(!request.getRelativePath().isEmpty()).build());
                         observer.onCompleted();
                     }
 
@@ -79,10 +81,23 @@ class GrpcNodesApiTest {
                 })
                 .addService(new FileFolderServiceGrpc.FileFolderServiceImplBase() {
 
+                    @Override public void createProjected(CreateNodeRequest request, StreamObserver<Node> observer) {
+                        assertEquals("cm:folder", request.getType());
+                        assertEquals("Title", request.getPropertiesOrThrow("cm:title").getValues(0).getStringValue());
+                        assertEquals(List.of("name"), request.getFields().getPathsList());
+                        observer.onNext(snapshot());
+                        observer.onCompleted();
+                    }
+
                     @Override public void list(ListChildrenRequest request, StreamObserver<ListChildrenResponse> observer) {
                         calls.incrementAndGet();
                         listing.set(request);
                         val page = ListChildrenResponse.newBuilder().setTotalItems(total).setHasMoreItems(!empty);
+                        if (request.hasNavigation()) {
+                            page.setNavigationApplied(true);
+                            if (request.getNavigation().getIncludeSource())
+                                page.setSource(snapshot());
+                        }
                         if (!empty)
                             page.addEntries(snapshot());
                         observer.onNext(page.build());
@@ -91,7 +106,30 @@ class GrpcNodesApiTest {
                 }).addService(new ContentServiceGrpc.ContentServiceImplBase() {
 
                     @Override public void downloadContent(DownloadContentRequest request, StreamObserver<DownloadContentResponse> observer) {
-                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(ContentInfo.newBuilder().setSize(4).setMimetype("text/plain")).build());
+                        if (request.hasRange()) {
+                            val range = request.getRange();
+                            val info = ContentInfo.newBuilder().setSize(4).setMimetype("text/plain").setModifiedMillis(1500);
+                            String payload;
+                            if (range.hasSuffix()) {
+                                assertEquals(1, range.getSuffix());
+                                info.setRangeOffset(3).setRangeLength(1);
+                                payload = "d";
+                            } else if (range.getStart() == 1) {
+                                assertEquals(2, range.getEnd());
+                                info.setRangeOffset(1).setRangeLength(2);
+                                payload = "bc";
+                            } else {
+                                assertEquals(4, range.getStart());
+                                info.setRangeLength(0);
+                                payload = "";
+                            }
+                            observer.onNext(DownloadContentResponse.newBuilder().setInfo(info).build());
+                            if (!payload.isEmpty())
+                                observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8(payload)).build());
+                            observer.onCompleted();
+                            return;
+                        }
+                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(ContentInfo.newBuilder().setSize(4).setMimetype("text/plain").setModifiedMillis(1500)).build());
                         observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("ab")).build());
                         observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("cd")).build());
                         observer.onCompleted();
@@ -127,6 +165,35 @@ class GrpcNodesApiTest {
     }
 
     @Test
+    void customDecoderReceivesSanitizedResponseWithoutReplayingMutation() {
+        val current = new AtomicReference<>("expired");
+        val tickets = new TicketProvider() {
+
+            @Override public String ticket() {
+                return current.get();
+            }
+
+            @Override public void invalidate(String expired) {
+                current.compareAndSet(expired, "renewed");
+            }
+        };
+        val timeout = Duration.ofSeconds(5);
+        val custom = new IllegalStateException("Decoded repository error");
+        val adapter = new GrpcNodesApi(new NodeServiceClient(channel, tickets, timeout),
+                new FileFolderServiceClient(channel, tickets, timeout), null, (operation, response) -> {
+                    assertEquals("NodesApi#deleteNode", operation);
+                    assertEquals(401, response.status());
+                    assertEquals("grpc://unrest/sdk/NodesApi/deleteNode", response.request().url());
+                    assertTrue(response.request().headers().isEmpty());
+                    return custom;
+                });
+        failure.set(Status.UNAUTHENTICATED);
+        assertSame(custom, assertThrows(IllegalStateException.class, () -> adapter.deleteNode("doc", false)));
+        assertEquals(1, calls.get());
+        assertEquals("renewed", current.get());
+    }
+
+    @Test
     void contentResourceReadsAcrossChunksAndPreservesHeaders() throws Exception {
         val response = contentApi.getNodeContent("doc", true, null, null);
         assertEquals(4, response.getHeaders().getContentLength());
@@ -135,7 +202,26 @@ class GrpcNodesApiTest {
         try (val input = response.getBody().getInputStream()) {
             assertArrayEquals(ByteString.copyFromUtf8("abcd").toByteArray(), input.readAllBytes());
         }
-        assert501(() -> contentApi.getNodeContent("doc", null, null, "bytes=0-1"));
+        val partial = contentApi.getNodeContent("doc", false, null, "bytes=1-2");
+        assertEquals(206, partial.getStatusCode().value());
+        assertEquals("bytes 1-2/4", partial.getHeaders().getFirst("Content-Range"));
+        assertEquals(2, partial.getHeaders().getContentLength());
+        assertTrue(partial.getHeaders().getContentDisposition().isInline());
+        try (val input = partial.getBody().getInputStream()) {
+            assertArrayEquals(ByteString.copyFromUtf8("bc").toByteArray(), input.readAllBytes());
+        }
+        val suffix = contentApi.getNodeContent("doc", null, null, "bytes=-1");
+        try (val input = suffix.getBody().getInputStream()) {
+            assertEquals('d', input.read());
+            assertEquals(-1, input.read());
+        }
+        val invalid = assertThrows(FeignException.class, () -> contentApi.getNodeContent("doc", null, null, "bytes=4-"));
+        assertEquals(416, invalid.status());
+        assertEquals(List.of("bytes */4"), List.copyOf(invalid.responseHeaders().get("content-range")));
+        val unchanged = contentApi.getNodeContent("doc", null, OffsetDateTime.parse("1970-01-01T00:00:01Z"), null);
+        assertEquals(304, unchanged.getStatusCode().value());
+        assertEquals(1000, unchanged.getHeaders().getLastModified());
+        assertNull(unchanged.getBody());
     }
 
     @Test
@@ -298,21 +384,38 @@ class GrpcNodesApiTest {
     }
 
     @Test
+    void navigationAndSourceUseTheExtendedRepositoryRequest() {
+        api.getNode("doc", null, "folder/child", List.of("id"));
+        assertEquals("folder/child", reading.get().getRelativePath());
+        val page = api.listNodeChildren("doc", 0, 10, List.of("name DESC"), "(isFile = true)", null, "folder", true, List.of("id"));
+        val options = listing.get().getNavigation();
+        assertEquals("folder", options.getRelativePath());
+        assertEquals(ListNavigation.Kind.FILES, options.getKind());
+        assertTrue(options.getDescending());
+        assertEquals("doc", page.getBody().getList().getSource().getId());
+    }
+
+    @Test
+    void createUsesProjectedMutationAndRejectsUnsupportedOptions() {
+        val body = new NodeBodyCreate().name("folder").nodeType("cm:folder").properties(Map.of("cm:title", "Title"));
+        val response = api.createNode("doc", body, false, null, null, null, List.of("name"));
+        assertEquals(201, response.getStatusCode().value());
+        assertEquals("file.txt", response.getBody().getEntry().getName());
+        assert501(() -> api.createNode("doc", body, true, null, null, null, List.of("name")));
+    }
+
+    @Test
     void unsupportedOptionsFailBeforeRepositoryWorkAndNeverFallBackToRest() {
         assert501(() -> api.getNode("doc", List.of("permissions"), null, List.of("id")));
-        assert501(() -> api.getNode("doc", null, "child", List.of("id")));
         assert501(() -> api.getNode("doc", null, null, List.of("path")));
         assert501(() -> api.deleteNode("doc", true));
-        assert501(() -> api.listNodeChildren("doc", 0, 100, List.of("name DESC"), null, null, null, false, List.of("id")));
-        assert501(() -> api.listNodeChildren("doc", 0, 100, null, "(isFile=true)", null, null, false, List.of("id")));
-        assert501(() -> api.listNodeChildren("doc", 0, 100, null, null, null, null, true, List.of("id")));
         assertEquals(0, calls.get());
     }
 
     @Test
     void everyOtherSdkNodesMethodExplicitlyReturns501() throws Exception {
         for (val method : NodesApi.class.getMethods()) {
-            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent").contains(method.getName()))
+            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent", "createNode", "updateNode", "copyNode", "moveNode").contains(method.getName()))
                 continue;
             val failure = assertThrows(InvocationTargetException.class, () -> method.invoke(api, new Object[method.getParameterCount()]));
             assertEquals(501, assertInstanceOf(FeignException.class, failure.getCause()).status(), method.getName());

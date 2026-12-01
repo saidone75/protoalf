@@ -151,12 +151,12 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
         ContentFetcher.ContentStream content;
         try {
             // Only the lookup is transactional: the bytes are streamed after it, so a retry cannot duplicate output.
-            content = support.transact(user, true, () -> contents.open(support.ref(request.getNodeRef())));
+            content = support.transact(user, true, () -> contents.open(support.ref(request.getNodeRef()), request.getIncludeModified()));
         } catch (StatusRuntimeException e) {
             observer.onError(e);
             return;
         }
-        downloads.start(content, observer);
+        downloads.start(content, request.hasRange() ? request.getRange() : null, observer);
     }
 
     /** Cancels active transfers and releases download workers and upload staging resources. */

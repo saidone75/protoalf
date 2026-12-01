@@ -1,0 +1,39 @@
+package org.saidone.unrest.sdk;
+
+import lombok.val;
+import org.saidone.unrest.api.DownloadRange;
+
+import java.util.regex.Pattern;
+
+/** Converts a single HTTP range to the transport's byte selection. */
+final class SdkContentRange {
+
+    private static final Pattern SINGLE_RANGE = Pattern.compile("bytes=([0-9]*)-([0-9]*)");
+
+    private SdkContentRange() {
+    }
+
+    static DownloadRange parse(String header) {
+        if (header.length() > 128)
+            return DownloadRange.getDefaultInstance();
+        val match = SINGLE_RANGE.matcher(header.strip());
+        if (!match.matches())
+            return DownloadRange.getDefaultInstance();
+        val start = match.group(1);
+        val end = match.group(2);
+        val range = DownloadRange.newBuilder();
+        try {
+            if (start.isEmpty()) {
+                if (!end.isEmpty())
+                    range.setSuffix(Long.parseLong(end));
+            } else {
+                range.setStart(Long.parseLong(start));
+                if (!end.isEmpty())
+                    range.setEnd(Long.parseLong(end));
+            }
+            return range.build();
+        } catch (NumberFormatException e) {
+            return DownloadRange.getDefaultInstance();
+        }
+    }
+}

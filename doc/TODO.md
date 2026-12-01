@@ -76,11 +76,11 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 1. **Complete HTTP and versioning semantics for SDK content access.**
 
-    Implemented full downloads as single-use Resource streams and bounded gRPC replacement of the SDK byte array. The new ReplaceContent RPC reuses retryable upload staging. Remaining work includes HTTP ranges, conditional requests, inline preview, version comments, major versions, renames and live REST parity for MIME/encoding and version behavior. Unsupported options return 501.
+    Implemented full downloads as single-use Resource streams and bounded gRPC replacement of the SDK byte array. The new ReplaceContent RPC reuses retryable upload staging. Downloads now support single byte ranges, If-Modified-Since and inline preview for selected MIME types. The platform now positions ranges on the storage channel when supported, otherwise skipping locally. Only the selected payload crosses gRPC. Remaining work includes version comments, major versions, renames and live REST parity for MIME/encoding and version behavior. Unsupported options return 501.
 
 2. **Complete navigation options, optional read metadata and node mutations.**
 
-    Add relative paths, filters, supported orderings, includeSource and remaining listing options. Extend optional includes/fields for path, permissions, definition, allowable operations and link/lock/favorite/direct-link flags and child association information using the corresponding secured repository services. Implement creation, metadata/content updates, copy and move, plus remaining deletion options, with explicit validation and REST-compatible transaction/error semantics.
+    Implemented relative path resolution, includeSource, name ordering in both directions and single file/folder predicates before pagination. Added projected create, update, copy and move RPCs that map their responses within the write transaction. Remaining work includes richer predicates and sort keys, optional path/ACL/definition/allowable operations and association/link/lock/favorite/direct-link metadata, dictionary-specific property conversions, aspect replacement, creation options and permanent deletion. Verify behavior and error semantics against live ACS.
 
 3. **Complete remaining property and locale compatibility.**
 
@@ -98,9 +98,9 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
     Extend coverage beyond NodesApi, including SearchApi, versions, permissions and other SDK clients. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 10 rather than embedding permissions in node snapshots.
 
-7. **Specify Feign and HTTP compatibility boundaries.**
+7. **Follow up on Feign and HTTP parity.**
 
-    Define support for custom ErrorDecoder implementations, retry policies, exception bodies, response headers and conditional request behavior. Current default Feign exception mapping does not reproduce those extension points. Preserve sanitized errors and distinguish compatibility guarantees from deliberate transport differences; prevent retries from duplicating mutations.
+    Implemented an opt-in SDK ErrorDecoder for mapped gRPC errors and 416 responses, with sanitized synthetic response bodies and headers. SDK writes have one application-level submission and never invoke Feign Retryer. Documented HTTP response headers and If-Modified-Since behavior, plus boundaries for local validation and stream failures. Remaining work includes ETags, additional conditional headers and live comparison with the SDK default error behavior on ACS.
 
 8. **Validate SDK compatibility against live ACS and supported SDK versions.**
 
