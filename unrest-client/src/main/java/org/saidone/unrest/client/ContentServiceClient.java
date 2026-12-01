@@ -6,6 +6,7 @@ import io.grpc.stub.ClientCallStreamObserver;
 import io.grpc.stub.ClientResponseObserver;
 import io.grpc.stub.ClientCalls;
 import lombok.val;
+import lombok.AllArgsConstructor;
 import org.saidone.unrest.api.*;
 import org.saidone.unrest.api.ContentServiceGrpc.ContentServiceBlockingStub;
 
@@ -14,6 +15,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.Iterator;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -111,6 +114,96 @@ public class ContentServiceClient {
         }
     }
 
+    /** Opens a pull-based download. Close its stream even when the response is only partially consumed. */
+    public Download openDownload(String nodeRef) {
+        val ticket = support.ticket();
+        try {
+            return openDownload(nodeRef, ticket);
+        } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() != Status.Code.UNAUTHENTICATED)
+                throw e;
+            support.invalidate(ticket);
+            val renewed = support.ticket();
+            if (renewed.equals(ticket))
+                throw e;
+            return openDownload(nodeRef, renewed);
+        }
+    }
+
+    private Download openDownload(String nodeRef, String ticket) {
+        val context = Context.current().withCancellation();
+        val previous = context.attach();
+        try {
+            val parts = support.authenticated(stub, ticket).downloadContent(DownloadContentRequest.newBuilder().setNodeRef(nodeRef).build());
+            if (!parts.hasNext())
+                throw Status.DATA_LOSS.withDescription("Missing download metadata").asRuntimeException();
+            val header = parts.next();
+            if (!header.hasInfo())
+                throw Status.DATA_LOSS.withDescription("Expected download metadata").asRuntimeException();
+            return new Download(header.getInfo(), new DownloadInputStream(parts, context, InputStream.nullInputStream(), false, false));
+        } catch (RuntimeException e) {
+            context.cancel(e);
+            throw e;
+        } finally {
+            context.detach(previous);
+        }
+    }
+
+    /** Metadata and a single-use content stream owned by the caller. */
+    public record Download(ContentInfo info, InputStream stream) {
+    }
+
+    @AllArgsConstructor
+    private static final class DownloadInputStream extends InputStream {
+
+        private final Iterator<DownloadContentResponse> parts;
+        private final Context.CancellableContext context;
+        private InputStream chunk;
+        private boolean closed, eof;
+
+        @Override public int read() throws IOException {
+            return ensureChunk() ? chunk.read() : -1;
+        }
+
+        @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+            Objects.checkFromIndexSize(offset, length, bytes.length);
+            if (length == 0)
+                return 0;
+            return ensureChunk() ? chunk.read(bytes, offset, length) : -1;
+        }
+
+        private boolean ensureChunk() throws IOException {
+            if (closed)
+                throw new IOException("Download is closed");
+            try {
+                while (!eof && chunk.available() == 0) {
+                    if (!parts.hasNext()) {
+                        eof = true;
+                        context.cancel(null);
+                        break;
+                    }
+                    val part = parts.next();
+                    if (!part.hasData())
+                        throw new IOException("Unexpected download metadata");
+                    chunk = part.getData().newInput();
+                }
+                return !eof;
+            } catch (StatusRuntimeException e) {
+                close();
+                throw new IOException("Download failed: " + e.getStatus().getCode(), e);
+            } catch (IOException e) {
+                close();
+                throw e;
+            }
+        }
+
+        @Override public void close() {
+            closed = true;
+            chunk = InputStream.nullInputStream();
+            context.cancel(null);
+        }
+    }
+
     /** Keeps the existing renewal-before-payload policy within the operation's cancellation scope. */
     private ContentInfo downloadContentAttempt(String nodeRef, OutputStream out) {
         val request = DownloadContentRequest.newBuilder().setNodeRef(nodeRef).build();
@@ -169,10 +262,20 @@ public class ContentServiceClient {
      * @return the resulting node snapshot
      */
     public Node uploadContent(CreateDocumentHeader header, InputStream data) {
+        return upload(ContentServiceGrpc.getUploadContentMethod(), header, data);
+    }
+
+    /** Replaces an existing document through bounded streaming, without closing or replaying the source. */
+    public Node replaceContent(String nodeRef, String mimetype, String encoding, InputStream data) {
+        val header = CreateDocumentHeader.newBuilder().setParentRef(nodeRef).setMimetype(mimetype).setEncoding(encoding).build();
+        return upload(ContentServiceGrpc.getReplaceContentMethod(), header, data);
+    }
+
+    private Node upload(MethodDescriptor<UploadContentRequest, Node> method, CreateDocumentHeader header, InputStream data) {
         val ticket = support.ticket();
         val upload = new Upload();
         val authenticated = support.authenticated(stub, ticket);
-        val sender = ClientCalls.asyncClientStreamingCall(authenticated.getChannel().newCall(ContentServiceGrpc.getUploadContentMethod(), authenticated.getCallOptions()), upload);
+        val sender = ClientCalls.asyncClientStreamingCall(authenticated.getChannel().newCall(method, authenticated.getCallOptions()), upload);
         try {
             sender.onNext(UploadContentRequest.newBuilder().setHeader(header).build());
             val buffer = new byte[UPLOAD_CHUNK_SIZE];

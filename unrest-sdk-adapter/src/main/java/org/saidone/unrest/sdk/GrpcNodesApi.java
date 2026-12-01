@@ -1,7 +1,7 @@
 package org.saidone.unrest.sdk;
 
 import io.grpc.StatusRuntimeException;
-import lombok.RequiredArgsConstructor;
+import lombok.AllArgsConstructor;
 import lombok.val;
 import org.alfresco.core.model.Node;
 import org.alfresco.core.model.NodeChildAssociation;
@@ -13,6 +13,16 @@ import org.alfresco.core.model.Pagination;
 import org.saidone.unrest.client.FileFolderServiceClient;
 import org.saidone.unrest.client.NodeServiceClient;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.InputStreamResource;
+import org.saidone.unrest.client.ContentServiceClient;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -25,13 +35,19 @@ import java.util.regex.Pattern;
  * Other operations or options fail with a Feign 501 before repository work. This is a partial implementation,
  * not full REST semantic parity. The caller owns the clients, tickets and channels; no REST fallback occurs.
  */
-@RequiredArgsConstructor
+@AllArgsConstructor
 public final class GrpcNodesApi extends UnsupportedNodesApi {
 
     private static final Pattern NODE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|-root-|-my-|-shared-");
 
     private final NodeServiceClient nodes;
     private final FileFolderServiceClient files;
+    private final ContentServiceClient contents;
+
+    /** Creates a metadata-only adapter. Supply the content client to enable content operations. */
+    public GrpcNodesApi(NodeServiceClient nodes, FileFolderServiceClient files) {
+        this(nodes, files, null);
+    }
 
     /** SDK node read with default properties/aspects or explicit projection. */
     @Override public ResponseEntity<NodeEntry> getNode(String nodeId, List<String> include, String relativePath, List<String> fields) {
@@ -94,6 +110,54 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             return ResponseEntity.noContent().build();
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e);
+        }
+    }
+
+    /** Returns a single-use resource. The caller must close its input stream. */
+    @Override public ResponseEntity<Resource> getNodeContent(String nodeId, Boolean attachment, OffsetDateTime ifModifiedSince, String range) {
+        val operation = "NodesApi#getNodeContent";
+        validateId(nodeId, operation);
+        if (contents == null || ifModifiedSince != null || range != null || Boolean.FALSE.equals(attachment))
+            throw SdkErrors.notImplemented(operation);
+        try {
+            val name = nodes.getNode(nodeId, new SdkNodeSelection(List.of("name"), null, true, operation).mask()).getName();
+            val disposition = ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build();
+            val download = contents.openDownload(nodeId);
+            val info = download.info();
+            val resource = new InputStreamResource(download.stream());
+            val response = ResponseEntity.ok().contentType(contentType(info.getMimetype()))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
+            if (info.getSize() >= 0)
+                response.contentLength(info.getSize());
+            return response.body(resource);
+        } catch (StatusRuntimeException e) {
+            throw SdkErrors.from(operation, e);
+        }
+    }
+
+    /** Replaces content through gRPC streaming. The SDK signature supplies an existing byte array. */
+    @Override public ResponseEntity<NodeEntry> updateNodeContent(String nodeId, byte[] body, Boolean majorVersion,
+            String comment, String name, List<String> include, List<String> fields) {
+        val operation = "NodesApi#updateNodeContent";
+        validateId(nodeId, operation);
+        if (contents == null || Boolean.TRUE.equals(majorVersion) || comment != null || name != null)
+            throw SdkErrors.notImplemented(operation);
+        if (body == null)
+            throw SdkErrors.invalid(operation);
+        val selected = new SdkNodeSelection(fields, include, true, operation);
+        try {
+            val node = contents.replaceContent(nodeId, "", "", new ByteArrayInputStream(body));
+            return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
+        } catch (StatusRuntimeException e) {
+            throw SdkErrors.from(operation, e);
+        }
+    }
+
+    private static MediaType contentType(String mimetype) {
+        try {
+            return mimetype.isBlank() ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(mimetype);
+        } catch (IllegalArgumentException e) {
+            return MediaType.APPLICATION_OCTET_STREAM;
         }
     }
 

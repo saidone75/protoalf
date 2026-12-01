@@ -259,10 +259,14 @@ final class NodeWriter {
     NodeRef updateContent(NodeRef ref, Content content) {
         if (content == null)
             throw new IllegalArgumentException("content is required");
+        return updateContent(ref, content.getMimetype(), content.getEncoding(), content.getData()::newInput);
+    }
+
+    NodeRef updateContent(NodeRef ref, String mimetype, String encoding, InputSource source) {
         val nodes = services.getNodeService();
         if (!services.getDictionaryService().isSubClass(nodes.getType(ref), ContentModel.TYPE_CONTENT))
             throw new IllegalArgumentException("Only documents (cm:content) have content");
-        write(ref, Objects.toString(nodes.getProperty(ref, ContentModel.PROP_NAME), ""), content);
+        write(ref, Objects.toString(nodes.getProperty(ref, ContentModel.PROP_NAME), ""), mimetype, encoding, source);
         return ref;
     }
 

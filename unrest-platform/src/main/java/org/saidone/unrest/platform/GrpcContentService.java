@@ -188,7 +188,16 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
      * @param maxBytes maximum total bytes accepted after the header
      * @return the upload receiver, or an inert observer after reporting missing authentication
      */
+    /** Streams replacement bytes for an existing document, identified by header.parent_ref. */
+    @Override public StreamObserver<UploadContentRequest> replaceContent(StreamObserver<Node> observer) {
+        return upload(observer, MAX_UPLOAD_BYTES, true);
+    }
+
     StreamObserver<UploadContentRequest> upload(StreamObserver<Node> observer, long maxBytes) {
+        return upload(observer, maxBytes, false);
+    }
+
+    private StreamObserver<UploadContentRequest> upload(StreamObserver<Node> observer, long maxBytes, boolean replace) {
         val user = TicketInterceptor.USER.get();
         if (user == null) {
             observer.onError(Status.UNAUTHENTICATED.asRuntimeException());
@@ -204,7 +213,7 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                 }
             };
         }
-        val upload = new Upload(observer, user, maxBytes);
+        val upload = new Upload(observer, user, maxBytes, replace);
         if (observer instanceof ServerCallStreamObserver<?>) {
             val server = (ServerCallStreamObserver<Node>) observer;
             server.setOnCancelHandler(upload::cancel);
@@ -236,6 +245,7 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
          * Maximum cumulative size of accepted data chunks.
          */
         private final long maxBytes;
+        private final boolean replace;
 
         /**
          * First accepted header, or null until the initial message arrives.
@@ -316,6 +326,12 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                 node = support.transact(user, false, () -> {
                     if (context.isCancelled())
                         throw Status.CANCELLED.asRuntimeException();
+                    if (replace) {
+                        val ref = writer.updateContent(support.ref(header.getParentRef()), header.getMimetype(), header.getEncoding(), source);
+                        if (context.isCancelled())
+                            throw Status.CANCELLED.asRuntimeException();
+                        return mapper.map(ref, new NodeFields(true, true, true, true, true, true));
+                    }
                     val result = mapper.map(writer.createDocument(support.ref(header.getParentRef()), header.getName(), header.getType(), header.getPropertiesMap(), header.getAspectsList(), header.getMimetype(), header.getEncoding(), source));
                     if (context.isCancelled())
                         throw Status.CANCELLED.asRuntimeException();

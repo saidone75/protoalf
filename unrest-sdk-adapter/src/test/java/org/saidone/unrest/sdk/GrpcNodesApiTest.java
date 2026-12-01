@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.saidone.unrest.api.*;
 import org.saidone.unrest.client.FileFolderServiceClient;
+import org.saidone.unrest.client.ContentServiceClient;
+import com.google.protobuf.ByteString;
 import org.saidone.unrest.client.NodeServiceClient;
 import org.saidone.unrest.client.TicketProvider;
 
@@ -40,6 +42,9 @@ class GrpcNodesApiTest {
     private Server server;
     private ManagedChannel channel;
     private NodesApi api;
+    private NodesApi contentApi;
+    private final AtomicReference<UploadContentRequest> replacementHeader = new AtomicReference<>();
+    private final AtomicReference<ByteString> replacementData = new AtomicReference<>();
     private final AtomicReference<GetNodeRequest> reading = new AtomicReference<>();
     private boolean legacy;
     private boolean empty;
@@ -83,11 +88,64 @@ class GrpcNodesApiTest {
                         observer.onNext(page.build());
                         observer.onCompleted();
                     }
+                }).addService(new ContentServiceGrpc.ContentServiceImplBase() {
+
+                    @Override public void downloadContent(DownloadContentRequest request, StreamObserver<DownloadContentResponse> observer) {
+                        observer.onNext(DownloadContentResponse.newBuilder().setInfo(ContentInfo.newBuilder().setSize(4).setMimetype("text/plain")).build());
+                        observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("ab")).build());
+                        observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("cd")).build());
+                        observer.onCompleted();
+                    }
+
+                    @Override public StreamObserver<UploadContentRequest> replaceContent(StreamObserver<Node> observer) {
+                        return new StreamObserver<>() {
+
+                            @Override public void onNext(UploadContentRequest request) {
+                                if (request.hasHeader())
+                                    replacementHeader.set(request);
+                                else
+                                    replacementData.set(request.getData());
+                            }
+
+                            @Override public void onError(Throwable error) {
+                            }
+
+                            @Override public void onCompleted() {
+                                observer.onNext(snapshot());
+                                observer.onCompleted();
+                            }
+                        };
+                    }
                 }).build().start();
         channel = InProcessChannelBuilder.forName(name).directExecutor().build();
         val tickets = TicketProvider.of("ticket");
         val timeout = Duration.ofSeconds(5);
-        api = new GrpcNodesApi(new NodeServiceClient(channel, tickets, timeout), new FileFolderServiceClient(channel, tickets, timeout));
+        val nodes = new NodeServiceClient(channel, tickets, timeout);
+        val files = new FileFolderServiceClient(channel, tickets, timeout);
+        api = new GrpcNodesApi(nodes, files);
+        contentApi = new GrpcNodesApi(nodes, files, new ContentServiceClient(channel, tickets, timeout));
+    }
+
+    @Test
+    void contentResourceReadsAcrossChunksAndPreservesHeaders() throws Exception {
+        val response = contentApi.getNodeContent("doc", true, null, null);
+        assertEquals(4, response.getHeaders().getContentLength());
+        assertEquals("text/plain", response.getHeaders().getContentType().toString());
+        assertTrue(response.getHeaders().getContentDisposition().isAttachment());
+        try (val input = response.getBody().getInputStream()) {
+            assertArrayEquals(ByteString.copyFromUtf8("abcd").toByteArray(), input.readAllBytes());
+        }
+        assert501(() -> contentApi.getNodeContent("doc", null, null, "bytes=0-1"));
+    }
+
+    @Test
+    void contentReplacementUsesTheStreamingUpdateRpc() {
+        val payload = ByteString.copyFromUtf8("new bytes");
+        val response = contentApi.updateNodeContent("doc", payload.toByteArray(), false, null, null, null, List.of("id"));
+        assertEquals("doc", response.getBody().getEntry().getId());
+        assertEquals("doc", replacementHeader.get().getHeader().getParentRef());
+        assertEquals(payload, replacementData.get());
+        assert501(() -> contentApi.updateNodeContent("doc", new byte[0], true, null, null, null, List.of("id")));
     }
 
     @AfterEach
@@ -254,7 +312,7 @@ class GrpcNodesApiTest {
     @Test
     void everyOtherSdkNodesMethodExplicitlyReturns501() throws Exception {
         for (val method : NodesApi.class.getMethods()) {
-            if (Set.of("getNode", "listNodeChildren", "deleteNode").contains(method.getName()))
+            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent").contains(method.getName()))
                 continue;
             val failure = assertThrows(InvocationTargetException.class, () -> method.invoke(api, new Object[method.getParameterCount()]));
             assertEquals(501, assertInstanceOf(FeignException.class, failure.getCause()).status(), method.getName());

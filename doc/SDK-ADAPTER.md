@@ -9,12 +9,14 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `getNode` | Default complete metadata snapshot or explicit flat field selection; no `relativePath` |
 | `listNodeChildren` | Default basic metadata, pagination, exact totals and ascending name order; optional property/aspect includes and flat field selection; no filters, relative path or source expansion |
 | `deleteNode` | Non-permanent deletion (`permanent=null` or `false`), returning 204 |
+| `getNodeContent` | Full binary download as a single-use Resource. Close the stream after use. Attachment headers, MIME type and known length are supplied. Inline preview, ranges and conditional requests return 501. |
+| `updateNodeContent` | Streams the SDK byte array to replace existing content. Major version, version comment and rename options return 501. Requires a platform with ReplaceContent. |
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 ## Node read representations
 
-Single-node defaults include id, name, prefixed node type, file/folder classification, audit dates/users, readable parent id, content metadata, non-system aspects and properties. Listing defaults include the same basic metadata but omit properties and aspects unless requested with `include`. Content metadata contains MIME type/display name, byte size and encoding, never a content-store URL; this is not content download support.
+Single-node defaults include id, name, prefixed node type, file/folder classification, audit dates/users, readable parent id, content metadata, non-system aspects and properties. Listing defaults include the same basic metadata but omit properties and aspects unless requested with `include`. Content metadata contains MIME type/display name, byte size and encoding, never a content-store URL.
 
 Supported includes are `properties`, `aspectNames`, and qualified property names such as `cm:title` (for selecting listing properties). Single reads always make all non-system properties/aspects available, as REST does. Unsupported includes such as permissions, path, definition and allowable operations still return 501 before repository work. Relative paths, filters, source expansion and alternative ordering remain later navigation work.
 
@@ -22,7 +24,7 @@ Supported flat fields are `id`, `name`, `nodeType`, `isFile`, `isFolder`, `creat
 
 Properties retain scalar/list cardinality and numeric/boolean values, prefix QName values, use REST-style UTC date strings, omit null/empty scalar strings, and preserve empty lists. Top-level dates use the SDK's OffsetDateTime values. Native repository user lookup supplies display names and the REST fallback for missing/inaccessible people; multilingual text uses the repository content locale. System properties and values represented in top-level SDK fields are excluded from the properties object. Custom content-valued properties are not emulated and return 501; full content/HTTP semantics remain follow-up work. Deployment-specific custom REST person-property lookup configuration and caller-supplied locale/header behavior are not reproduced.
 
-Blank/invalid node IDs and invalid pagination return 400. Pagination defaults are skipCount=0 and maxItems=100, with page sizes 1..1000; unknown totals are omitted rather than invented. An unreadable parent remains omitted under the shared service's permission filtering. No upload/download streaming behavior has been emulated with whole-file buffering.
+Blank/invalid node IDs and invalid pagination return 400. Pagination defaults are skipCount=0 and maxItems=100, with page sizes 1..1000; unknown totals are omitted rather than invented. An unreadable parent remains omitted under the shared service's permission filtering. For content calls, provide a shared ContentServiceClient bean or pass it to the three-argument GrpcNodesApi constructor. The SDK write signature requires a byte array, which is sent in bounded chunks without buffering a second whole copy. A download failure after the response is returned surfaces as an IOException during reading. The deadline covers the entire transfer.
 
 The platform exposes optional typed `Node.metadata` for enriched read representations, selected explicitly through a Node field mask. Legacy core responses and `*` remain unchanged and do not perform these additional lookups. `GetNodeRequest.fields` now supports minimal id/name reads, and listings request only the required core fields plus metadata when needed. This increment requires matching client/platform code for enriched responses; older servers can still serve id/name projections, but missing metadata causes an explicit 501 for enriched requests rather than a misleading partial snapshot.
 

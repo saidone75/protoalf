@@ -74,9 +74,9 @@ Review date: 2026-11-26. Only outstanding work is listed.
 
 Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup are documented in `doc/SDK-ADAPTER.md`. Items are ordered by implementation priority; retain explicit 501 errors for unsupported behavior until its compatibility is verified.
 
-1. **Implement content access with bounded streaming.**
+1. **Complete HTTP and versioning semantics for SDK content access.**
 
-    Support SDK content reads and writes using Resource-compatible streaming, without whole-file buffering. Define response headers, ranges, conditional requests, MIME types and encoding. Preserve backpressure, cancellation, deadlines and caller ownership of streams; extend platform RPCs where necessary.
+    Implemented full downloads as single-use Resource streams and bounded gRPC replacement of the SDK byte array. The new ReplaceContent RPC reuses retryable upload staging. Remaining work includes HTTP ranges, conditional requests, inline preview, version comments, major versions, renames and live REST parity for MIME/encoding and version behavior. Unsupported options return 501.
 
 2. **Complete navigation options, optional read metadata and node mutations.**
 
