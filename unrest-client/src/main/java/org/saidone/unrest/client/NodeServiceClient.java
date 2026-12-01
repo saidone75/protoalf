@@ -207,11 +207,32 @@ public class NodeServiceClient {
 
     /** Deletes a node without retrying the request after a failure. */
     public void deleteNodeOnce(String nodeRef) {
-        support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
+        deleteNodeOnce(nodeRef, false);
+    }
+
+    public void deleteNodeOnce(String nodeRef, boolean permanent) {
+        support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder()
+                .setNodeRef(nodeRef).setPermanent(permanent).build()));
     }
 
     private static NodeRefRequest nodeRef(String nodeRef) {
         return NodeRefRequest.newBuilder().setNodeRef(nodeRef).build();
+    }
+
+    public Node lockNode(LockNodeRequest request) {
+        return support.callOnce(stub, service -> service.lockNode(request));
+    }
+
+    public Node unlockNode(NodeActionRequest request) {
+        return support.callOnce(stub, service -> service.unlockNode(request));
+    }
+
+    public Node checkoutNode(NodeActionRequest request) {
+        return support.callOnce(stub, service -> service.checkoutNode(request));
+    }
+
+    public Node cancelCheckoutNode(NodeActionRequest request) {
+        return support.callOnce(stub, service -> service.cancelCheckoutNode(request));
     }
 
     /** Applies a mutation and returns the selected fields from its transaction. */

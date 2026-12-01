@@ -128,7 +128,11 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
      * @param observer receives one updated document snapshot, or a gRPC error
      */
     @Override public void getWriter(UpdateContentRequest request, StreamObserver<Node> observer) {
-        support.write(observer, () -> mapper.map(writer.updateContent(support.ref(request.getNodeRef()), request.hasContent() ? request.getContent() : null)));
+        support.write(observer, () -> {
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
+            val ref = writer.updateContent(support.ref(request.getNodeRef()), request.hasContent() ? request.getContent() : null);
+            return mapper.map(ref, fields);
+        });
     }
 
     /**
@@ -326,13 +330,14 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
                 node = support.transact(user, false, () -> {
                     if (context.isCancelled())
                         throw Status.CANCELLED.asRuntimeException();
+                    val fields = NodeFields.writeResponse(header.hasFields() ? header.getFields() : null);
                     if (replace) {
                         val ref = writer.updateContent(support.ref(header.getParentRef()), header.getMimetype(), header.getEncoding(), source);
                         if (context.isCancelled())
                             throw Status.CANCELLED.asRuntimeException();
-                        return mapper.map(ref, new NodeFields(true, true, true, true, true, true));
+                        return mapper.map(ref, fields);
                     }
-                    val result = mapper.map(writer.createDocument(support.ref(header.getParentRef()), header.getName(), header.getType(), header.getPropertiesMap(), header.getAspectsList(), header.getMimetype(), header.getEncoding(), source));
+                    val result = mapper.map(writer.createDocument(support.ref(header.getParentRef()), header.getName(), header.getType(), header.getPropertiesMap(), header.getAspectsList(), header.getMimetype(), header.getEncoding(), source), fields);
                     if (context.isCancelled())
                         throw Status.CANCELLED.asRuntimeException();
                     return result;

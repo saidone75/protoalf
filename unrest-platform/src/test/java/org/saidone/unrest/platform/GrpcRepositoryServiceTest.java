@@ -648,7 +648,7 @@ class GrpcRepositoryServiceTest {
                 val result = new Result<Node>();
                 Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
                     val upload = service.uploadContent(result);
-                    upload.onNext(HEADER.toBuilder().setHeader(HEADER.getHeader().toBuilder().setMimetype("text/plain")).build());
+                    upload.onNext(HEADER.toBuilder().setHeader(HEADER.getHeader().toBuilder().setMimetype("text/plain").setFields(com.google.protobuf.FieldMask.getDefaultInstance())).build());
                     upload.onNext(data("first"));
                     upload.onNext(data("second"));
                     verify(files, never()).create(any(), any(), any());
@@ -766,6 +766,45 @@ class GrpcRepositoryServiceTest {
     }
 
     @Test
+    void writeDefaultsReturnRestMetadataAndExplicitEmptyMaskReturnsOnlyIdentity() throws Exception {
+        val services = repository(mock(NodeLocatorService.class));
+        val nodes = services.getNodeService();
+        val files = mock(FileFolderService.class);
+        val namespaces = mock(NamespaceService.class);
+        val dictionary = mock(DictionaryService.class);
+        when(services.getFileFolderService()).thenReturn(files);
+        when(services.getNamespaceService()).thenReturn(namespaces);
+        when(services.getDictionaryService()).thenReturn(dictionary);
+        when(namespaces.getPrefixes(NamespaceService.CONTENT_MODEL_1_0_URI)).thenReturn(List.of("cm"));
+        when(dictionary.isSubClass(ContentModel.TYPE_FOLDER, ContentModel.TYPE_FOLDER)).thenReturn(true);
+        val ref = new NodeRef("workspace://SpacesStore/doc");
+        when(nodes.getProperties(ref)).thenReturn(Map.of(ContentModel.PROP_NAME, "renamed", ContentModel.PROP_TITLE, "Title"));
+        when(nodes.getAspects(ref)).thenReturn(Set.of(ContentModel.ASPECT_TITLED));
+        val request = UpdateNodeRequest.newBuilder().setNodeRef("doc").setName("renamed").build();
+        val service = new GrpcNodeService(services);
+        val defaults = new Result<Node>();
+        val identity = new Result<Node>();
+        val invalid = new Result<Node>();
+        val context = Context.current().withValue(TicketInterceptor.USER, "writer");
+        context.run(() -> service.updateNode(request, defaults));
+        assertNull(defaults.error);
+        assertEquals("cm:folder", defaults.value.getMetadata().getNodeType());
+        assertEquals(List.of("cm:titled"), defaults.value.getMetadata().getAspectsList());
+        assertTrue(defaults.value.getMetadata().containsProperties("cm:title"));
+        assertEquals(0, defaults.value.getPropertiesCount());
+        clearInvocations(nodes);
+        context.run(() -> service.updateNode(request.toBuilder().setFields(com.google.protobuf.FieldMask.getDefaultInstance()).build(), identity));
+        assertNull(identity.error);
+        assertEquals(Node.newBuilder().setNodeRef(ref.toString()).build(), identity.value);
+        verify(nodes, never()).getProperties(any());
+        verify(nodes, never()).getAspects(any());
+        context.run(() -> service.updateNode(request.toBuilder().setName("invalid")
+                .setFields(com.google.protobuf.FieldMask.newBuilder().addPaths("unknown")).build(), invalid));
+        assertEquals(Status.Code.INVALID_ARGUMENT, Status.fromThrowable(invalid.error).getCode());
+        verify(files, never()).rename(ref, "invalid");
+    }
+
+    @Test
     void nativeNodeMutationsDelegateToTheCorrespondingAlfrescoOperations() {
         val services = repository(mock(NodeLocatorService.class));
         val namespaces = mock(NamespaceService.class);
@@ -804,4 +843,44 @@ class GrpcRepositoryServiceTest {
         verify(services.getNodeService()).removeAspect(ref, ContentModel.ASPECT_TITLED);
         verify(services.getNodeService(), never()).setProperties(any(), any());
     }
+    @Test
+    void lockAndCheckoutUseNativeServicesAndReturnTheCorrectNode() {
+        val services = repository(mock(NodeLocatorService.class));
+        val locks = mock(org.alfresco.service.cmr.lock.LockService.class);
+        val checkouts = mock(org.alfresco.service.cmr.coci.CheckOutCheckInService.class);
+        val dictionary = mock(DictionaryService.class);
+        val ref = new NodeRef("workspace://SpacesStore/doc");
+        val workingCopy = new NodeRef("workspace://SpacesStore/copy");
+        when(services.getLockService()).thenReturn(locks);
+        when(services.getCheckOutCheckInService()).thenReturn(checkouts);
+        when(services.getDictionaryService()).thenReturn(dictionary);
+        when(services.getNodeService().getType(ref)).thenReturn(ContentModel.TYPE_CONTENT);
+        when(dictionary.isSubClass(ContentModel.TYPE_CONTENT, ContentModel.TYPE_CONTENT)).thenReturn(true);
+        when(locks.isLocked(ref)).thenReturn(true);
+        when(checkouts.checkout(ref)).thenReturn(workingCopy);
+        when(checkouts.cancelCheckout(workingCopy)).thenReturn(ref);
+        val service = new GrpcNodeService(services);
+        val mask = com.google.protobuf.FieldMask.getDefaultInstance();
+        val request = NodeActionRequest.newBuilder().setNodeRef("doc").setFields(mask).build();
+        val lock = new Result<Node>();
+        val unlock = new Result<Node>();
+        val checkout = new Result<Node>();
+        val cancel = new Result<Node>();
+        Context.current().withValue(TicketInterceptor.USER, "writer").run(() -> {
+            service.lockNode(LockNodeRequest.newBuilder().setNodeRef("doc").setFields(mask).build(), lock);
+            service.unlockNode(request, unlock);
+            service.checkoutNode(request, checkout);
+            service.cancelCheckoutNode(request.toBuilder().setNodeRef("copy").build(), cancel);
+        });
+        verify(locks).lock(ref, org.alfresco.service.cmr.lock.LockType.WRITE_LOCK, 0,
+                org.alfresco.repo.lock.mem.Lifetime.PERSISTENT);
+        verify(locks).unlock(ref);
+        assertEquals(workingCopy.toString(), checkout.value.getNodeRef());
+        assertEquals(ref.toString(), cancel.value.getNodeRef());
+        for (val response : List.of(lock, unlock, checkout, cancel)) {
+            assertNull(response.error);
+            assertTrue(response.complete);
+        }
+    }
+
 }

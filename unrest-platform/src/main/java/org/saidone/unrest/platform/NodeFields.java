@@ -14,10 +14,23 @@ import java.util.List;
 class NodeFields {
 
     boolean name, type, aspects, properties, parent, metadata;
+    Set<String> metadataOptions;
 
-    private static final Set<String> PATHS = Set.of("node_ref", "name", "type", "aspects", "properties", "parent_ref", "metadata");
-    static final NodeFields FULL = new NodeFields(true, true, true, true, true, false);
-    static final NodeFields DEFAULT = new NodeFields(true, true, false, true, false, false);
+    private static final Set<String> PATHS = Set.of("node_ref", "name", "type", "aspects", "properties", "parent_ref", "metadata",
+            "metadata.is_link", "metadata.is_locked", "metadata.is_favorite", "metadata.path",
+            "metadata.permissions", "metadata.allowable_operations", "metadata.definition", "metadata.association");
+    static final NodeFields FULL = new NodeFields(true, true, true, true, true, false, Set.of());
+    static final NodeFields DEFAULT = new NodeFields(true, true, false, true, false, false, Set.of());
+
+    boolean needsType() {
+        return type || metadata || metadataOptions.contains("metadata.is_link")
+                || metadataOptions.contains("metadata.definition") || metadataOptions.contains("metadata.allowable_operations");
+    }
+
+    /** REST writes return standard node metadata, including properties and aspects. */
+    static NodeFields writeResponse(FieldMask mask) {
+        return mask == null ? new NodeFields(true, true, false, false, true, true, Set.of()) : from(mask);
+    }
 
     /** Null selects name/type/properties; an explicit empty mask requests identity only. */
     static NodeFields from(FieldMask mask) {
@@ -27,7 +40,8 @@ class NodeFields {
             return FULL;
         val paths = Set.copyOf(mask.getPathsList());
         if (!PATHS.containsAll(paths))
-            throw new IllegalArgumentException("fields must contain Node fields: node_ref, name, type, aspects, properties, parent_ref, metadata; or a single *");
-        return new NodeFields(paths.contains("name"), paths.contains("type"), paths.contains("aspects"), paths.contains("properties"), paths.contains("parent_ref"), paths.contains("metadata"));
+            throw new IllegalArgumentException("Unknown node projection field");
+        val options = paths.stream().filter(path -> path.startsWith("metadata.")).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return new NodeFields(paths.contains("name"), paths.contains("type"), paths.contains("aspects"), paths.contains("properties"), paths.contains("parent_ref"), paths.contains("metadata"), options);
     }
 }

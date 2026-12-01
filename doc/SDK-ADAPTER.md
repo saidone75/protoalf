@@ -8,24 +8,26 @@ This is an initial, partial implementation. **Unsupported operations and options
 |---|---|
 | `getNode` | Default complete metadata snapshot or explicit flat field selection; supports relative paths under the supplied node |
 | `listNodeChildren` | Default basic metadata, pagination, exact totals and name order in both directions; supports relative paths, source expansion, file/folder filters, property/aspect includes and flat field selection |
-| `deleteNode` | Non-permanent deletion (`permanent=null` or `false`), returning 204 |
+| `deleteNode` | Archive by default or permanently delete as the owner or an administrator, returning 204 |
 | `getNodeContent` | Single-use Resource with MIME type, length, disposition and Last-Modified when available. Supports one byte range (206 or Feign 416), If-Modified-Since (304) and inline preview for selected MIME types. |
 | `updateNodeContent` | Streams the SDK byte array to replace existing content. Major version, version comment and rename options return 501. Requires a platform with ReplaceContent. |
 | `createNode` | Creates a file or folder with a name, type, optional aspects and scalar/list properties. Returns 201. |
 | `updateNode` | Renames, changes type or merges supported properties. Aspect replacement and ACL changes return 501. |
 | `copyNode`, `moveNode` | Copy or move to the supplied parent with an optional new name. Return 201 and 200 respectively. |
+| `lockNode`, `unlockNode` | Native repository locking with SDK lock type, lifetime and expiration options |
+| `checkoutNode`, `cancelCheckoutNode` | Native checkout returning the working copy and cancellation returning the original node |
 | Other NodesApi operations | 501 before repository work |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
 
-Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Other write options, including creation auto-rename, version settings, ACLs and associations, remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
+Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Creation supports auto-rename and updates can replace the aspect list. Version settings, ACL changes and associations on writes remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
 
 ## Node read representations
 
 Single-node defaults include id, name, prefixed node type, file/folder classification, audit dates/users, readable parent id, content metadata, non-system aspects and properties. Listing defaults include the same basic metadata but omit properties and aspects unless requested with `include`. Content metadata contains MIME type/display name, byte size and encoding, never a content-store URL.
 
-Supported includes are `properties`, `aspectNames`, and qualified property names such as `cm:title` (for selecting listing properties). Single reads always make all non-system properties/aspects available, as REST does. Unsupported includes such as permissions, path, definition and allowable operations still return 501 before repository work. The implemented listing filters are single predicates on isFile or isFolder. Other predicates and sort keys return 501. Relative paths use slash-separated names and reject empty, dot and parent segments. The platform resolves the path, filters and sorts before paginating.
+Supported includes are `properties`, `aspectNames`, and qualified property names such as `cm:title` (for selecting listing properties). Single reads always make all non-system properties/aspects available, as REST does. Optional metadata includes `path`, `permissions`, `definition`, `allowableOperations`, `isLink`, `isLocked` and `isFavorite`. Child listings also expose `association` through the SDK child DTO. A selection such as `fields=path` or `fields=isLocked` skips the default metadata lookups. The implemented listing filters are single predicates on isFile or isFolder. Other predicates and sort keys return 501. Relative paths use slash-separated names with an optional leading slash. Empty interior segments, dot segments and parent segments are rejected. The platform resolves the path, filters and sorts before paginating.
 
 Supported flat fields are `id`, `name`, `nodeType`, `isFile`, `isFolder`, `createdAt`, `createdByUser`, `modifiedAt`, `modifiedByUser`, `parentId`, `content`, `properties` and `aspectNames`. Null, empty or blank selections use defaults. Comma-separated entries and combined selections are accepted. `fields` filters the available representation and does not implicitly enable listing includes: `fields=properties` alone does not fetch optional listing properties. Unknown field names are ignored, matching the REST bean filter; known unimplemented optional fields still return 501 instead of silently inventing data.
 
@@ -34,6 +36,12 @@ Properties retain scalar/list cardinality and numeric/boolean values, prefix QNa
 Blank/invalid node IDs and invalid pagination return 400. Pagination defaults are skipCount=0 and maxItems=100, with page sizes 1..1000; unknown totals are omitted rather than invented. An unreadable parent remains omitted under the shared service's permission filtering. For content calls, provide a shared ContentServiceClient bean or pass it to the three-argument GrpcNodesApi constructor. The SDK write signature requires a byte array, which is sent in bounded chunks without buffering a second whole copy. A download failure after the response is returned surfaces as an IOException during reading. The deadline covers the entire transfer.
 
 The platform exposes optional typed `Node.metadata` for enriched read representations, selected explicitly through a Node field mask. Legacy core responses and `*` remain unchanged and do not perform these additional lookups. `GetNodeRequest.fields` now supports minimal id/name reads, and listings request only the required core fields plus metadata when needed. This increment requires matching client/platform code for enriched responses; older servers can still serve id/name projections, but missing metadata causes an explicit 501 for enriched requests rather than a misleading partial snapshot.
+
+## Write response fields
+
+Create, update, copy, move and content writes default to the standard Alfresco REST node representation. The gRPC response carries the reference, name, type and readable parent in the core fields, and the REST metadata in `Node.metadata`. Raw repository properties and aspects can be requested explicitly with a gRPC field mask. An empty mask returns only `node_ref`. The existing `*` mask returns the complete core snapshot, including raw properties and aspects. Request `metadata` explicitly when using a custom mask that needs the REST representation.
+
+SDK writes use the SDK `fields` and supported `include` options to map the result to the original DTO. Content replacement forwards the field mask in its first streaming message. Unsupported REST expansions remain subject to the adapter's existing support limits.
 
 ## Existing SDK Spring Boot application
 

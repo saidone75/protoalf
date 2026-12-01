@@ -1,13 +1,18 @@
 package org.saidone.unrest.platform;
 
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import lombok.val;
+import org.alfresco.repo.lock.mem.Lifetime;
 import org.alfresco.service.ServiceRegistry;
+import org.alfresco.service.cmr.lock.LockType;
+import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.NodeService;
 import org.saidone.unrest.api.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * Exposes node metadata and aspect operations through gRPC.
@@ -24,6 +29,47 @@ import java.util.Map;
  * @see NodeService
  */
 public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
+
+    @Override public void lockNode(LockNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
+            val ref = support.ref(request.getNodeRef());
+            val type = services.getNodeService().getType(ref);
+            if (!services.getDictionaryService().isSubClass(type, org.alfresco.model.ContentModel.TYPE_CONTENT)
+                    || request.getTimeToExpire() < 0)
+                throw new IllegalArgumentException("Expected a content node and a non-negative lock duration");
+            val lockType = request.getFull() ? LockType.READ_ONLY_LOCK : LockType.WRITE_LOCK;
+            val lifetime = request.getEphemeral() ? Lifetime.EPHEMERAL : Lifetime.PERSISTENT;
+            services.getLockService().lock(ref, lockType, request.getTimeToExpire(), lifetime);
+            return mapper.map(ref, fields);
+        });
+    }
+
+    @Override public void unlockNode(NodeActionRequest request, StreamObserver<Node> observer) {
+        applyNodeAction(request, observer, ref -> {
+            val locks = services.getLockService();
+            if (!locks.isLocked(ref))
+                throw Status.FAILED_PRECONDITION.withDescription("Node is not locked").asRuntimeException();
+            locks.unlock(ref);
+            return ref;
+        });
+    }
+
+    @Override public void checkoutNode(NodeActionRequest request, StreamObserver<Node> observer) {
+        applyNodeAction(request, observer, ref -> services.getCheckOutCheckInService().checkout(ref));
+    }
+
+    @Override public void cancelCheckoutNode(NodeActionRequest request, StreamObserver<Node> observer) {
+        applyNodeAction(request, observer, ref -> services.getCheckOutCheckInService().cancelCheckout(ref));
+    }
+
+    private void applyNodeAction(NodeActionRequest request, StreamObserver<Node> observer, UnaryOperator<NodeRef> action) {
+        support.write(observer, () -> {
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
+            val result = action.apply(support.ref(request.getNodeRef()));
+            return mapper.map(result, fields);
+        });
+    }
 
     /**
      * Repository services used under the caller's transaction and authentication context.
@@ -159,7 +205,7 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
      */
     @Override public void deleteNode(DeleteNodeRequest request, StreamObserver<DeleteNodeResponse> observer) {
         support.write(observer, () -> {
-            writer.delete(support.ref(request.getNodeRef()));
+            writer.delete(support.ref(request.getNodeRef()), request.getPermanent());
             return DeleteNodeResponse.getDefaultInstance();
         });
     }
@@ -189,14 +235,15 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
      * @param observer receives one snapshot of the updated node, or a gRPC error
      */
     @Override public void updateNode(UpdateNodeRequest request, StreamObserver<Node> observer) {
-        support.write(observer, () -> mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList())));
+        updateNodeProjected(request, observer);
     }
 
     /** Applies the mutation and projects its result in the same transaction. */
     @Override public void updateNodeProjected(UpdateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
-            val fields = NodeFields.from(request.getFields());
-            return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList()), fields);
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
+            return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList(),
+                    request.hasAspectReplacement() ? request.getAspectReplacement().getNamesList() : null), fields);
         });
     }
 }

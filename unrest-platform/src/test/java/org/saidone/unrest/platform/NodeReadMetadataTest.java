@@ -99,6 +99,27 @@ class NodeReadMetadataTest {
     }
 
     @Test
+    void optionalLockAndPermissionsUseTheCallingRepositoryServices() {
+        var lock = mock(org.alfresco.service.cmr.lock.LockService.class);
+        var permissions = mock(org.alfresco.service.cmr.security.PermissionService.class);
+        when(services.getLockService()).thenReturn(lock);
+        when(services.getPermissionService()).thenReturn(permissions);
+        when(nodes.hasAspect(DOC, ContentModel.ASPECT_LOCKABLE)).thenReturn(true);
+        when(lock.isLocked(DOC)).thenReturn(true);
+        when(permissions.getAllSetPermissions(DOC)).thenThrow(new AccessDeniedException("private ACL"));
+        var result = new NodeMapper(services).map(DOC, NodeFields.from(FieldMask.newBuilder()
+                .addPaths("metadata.is_locked").addPaths("metadata.permissions").build()));
+        assertTrue(result.getMetadata().hasIsLocked());
+        assertTrue(result.getMetadata().getIsLocked());
+        assertFalse(result.getMetadata().hasPermissions());
+        assertFalse(result.getMetadata().hasIsFavorite());
+        verify(nodes, never()).getProperties(DOC);
+        verify(nodes, never()).getAspects(DOC);
+        verify(nodes, never()).getType(DOC);
+        verifyNoInteractions(people);
+    }
+
+    @Test
     void unavailablePeopleUseNativeRestFallbackWithoutLeakingOrFailing() {
         when(people.getPersonOrNull("alice")).thenThrow(new AccessDeniedException("private detail"));
         var metadata = new NodeReadMetadata(services).map(DOC, CUSTOM, properties);

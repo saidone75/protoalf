@@ -48,6 +48,9 @@ class GrpcNodesApiTest {
     private final AtomicReference<UploadContentRequest> replacementHeader = new AtomicReference<>();
     private final AtomicReference<ByteString> replacementData = new AtomicReference<>();
     private final AtomicReference<GetNodeRequest> reading = new AtomicReference<>();
+    private final AtomicReference<CreateNodeRequest> creating = new AtomicReference<>();
+    private final AtomicReference<DeleteNodeRequest> deleting = new AtomicReference<>();
+    private final AtomicReference<UpdateNodeRequest> updating = new AtomicReference<>();
     private boolean legacy;
     private boolean empty;
     private long total = 21;
@@ -69,12 +72,19 @@ class GrpcNodesApiTest {
                         observer.onCompleted();
                     }
 
+                    @Override public void updateNodeProjected(UpdateNodeRequest request, StreamObserver<Node> observer) {
+                        updating.set(request);
+                        observer.onNext(snapshot());
+                        observer.onCompleted();
+                    }
+
                     @Override public void deleteNode(DeleteNodeRequest request, StreamObserver<DeleteNodeResponse> observer) {
                         calls.incrementAndGet();
                         if (failure.get() != null) {
                             observer.onError(failure.get().asRuntimeException());
                             return;
                         }
+                        deleting.set(request);
                         observer.onNext(DeleteNodeResponse.getDefaultInstance());
                         observer.onCompleted();
                     }
@@ -82,6 +92,7 @@ class GrpcNodesApiTest {
                 .addService(new FileFolderServiceGrpc.FileFolderServiceImplBase() {
 
                     @Override public void createProjected(CreateNodeRequest request, StreamObserver<Node> observer) {
+                        creating.set(request);
                         assertEquals("cm:folder", request.getType());
                         assertEquals("Title", request.getPropertiesOrThrow("cm:title").getValues(0).getStringValue());
                         assertEquals(List.of("name"), request.getFields().getPathsList());
@@ -401,21 +412,35 @@ class GrpcNodesApiTest {
         val response = api.createNode("doc", body, false, null, null, null, List.of("name"));
         assertEquals(201, response.getStatusCode().value());
         assertEquals("file.txt", response.getBody().getEntry().getName());
-        assert501(() -> api.createNode("doc", body, true, null, null, null, List.of("name")));
+        assertFalse(creating.get().getAutoRename());
+        api.createNode("doc", body, true, null, null, null, List.of("name"));
+        assertTrue(creating.get().getAutoRename());
+        assert501(() -> api.createNode("doc", body, true, true, null, null, List.of("name")));
+    }
+
+    @Test
+    void vaultOptionsReachTheRepository() {
+        api.getNode("-root-", List.of("path,isLocked,permissions,definition,association"), "/Guest Home", null);
+        assertEquals("/Guest Home", reading.get().getRelativePath());
+        assertTrue(reading.get().getFields().getPathsList().containsAll(
+                List.of("metadata.path", "metadata.is_locked", "metadata.permissions", "metadata.definition", "metadata.association")));
+        api.updateNode("doc", new org.alfresco.core.model.NodeBodyUpdate().aspectNames(List.of()), null, List.of("id"));
+        assertTrue(updating.get().hasAspectReplacement());
+        assertEquals(0, updating.get().getAspectReplacement().getNamesCount());
+        assertEquals(204, api.deleteNode("doc", true).getStatusCode().value());
+        assertTrue(deleting.get().getPermanent());
     }
 
     @Test
     void unsupportedOptionsFailBeforeRepositoryWorkAndNeverFallBackToRest() {
-        assert501(() -> api.getNode("doc", List.of("permissions"), null, List.of("id")));
-        assert501(() -> api.getNode("doc", null, null, List.of("path")));
-        assert501(() -> api.deleteNode("doc", true));
+        assert501(() -> api.getNode("doc", List.of("isDirectLinkEnabled"), null, List.of("id")));
         assertEquals(0, calls.get());
     }
 
     @Test
     void everyOtherSdkNodesMethodExplicitlyReturns501() throws Exception {
         for (val method : NodesApi.class.getMethods()) {
-            if (Set.of("getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent", "createNode", "updateNode", "copyNode", "moveNode").contains(method.getName()))
+            if (Set.of("lockNode", "unlockNode", "checkoutNode", "cancelCheckoutNode", "getNode", "listNodeChildren", "deleteNode", "getNodeContent", "updateNodeContent", "createNode", "updateNode", "copyNode", "moveNode").contains(method.getName()))
                 continue;
             val failure = assertThrows(InvocationTargetException.class, () -> method.invoke(api, new Object[method.getParameterCount()]));
             assertEquals(501, assertInstanceOf(FeignException.class, failure.getCause()).status(), method.getName());

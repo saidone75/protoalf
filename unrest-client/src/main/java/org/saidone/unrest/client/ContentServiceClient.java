@@ -1,6 +1,7 @@
 package org.saidone.unrest.client;
 
 import com.google.protobuf.ByteString;
+import com.google.protobuf.FieldMask;
 import io.grpc.*;
 import io.grpc.stub.ClientCallStreamObserver;
 import io.grpc.stub.ClientResponseObserver;
@@ -92,6 +93,12 @@ public class ContentServiceClient {
      */
     public Node getWriter(String nodeRef, Content content) {
         return support.call(stub, s -> s.getWriter(UpdateContentRequest.newBuilder().setNodeRef(nodeRef).setContent(content).build()));
+    }
+
+    /** Replaces content and returns the selected response fields. */
+    public Node getWriter(String nodeRef, Content content, FieldMask fields) {
+        return support.call(stub, s -> s.getWriter(UpdateContentRequest.newBuilder().setNodeRef(nodeRef)
+                .setContent(content).setFields(fields).build()));
     }
 
     /**
@@ -276,8 +283,15 @@ public class ContentServiceClient {
 
     /** Replaces an existing document through bounded streaming, without closing or replaying the source. */
     public Node replaceContent(String nodeRef, String mimetype, String encoding, InputStream data) {
-        val header = CreateDocumentHeader.newBuilder().setParentRef(nodeRef).setMimetype(mimetype).setEncoding(encoding).build();
-        return upload(ContentServiceGrpc.getReplaceContentMethod(), header, data);
+        return replaceContent(nodeRef, mimetype, encoding, data, null);
+    }
+
+    /** Replaces content and returns the selected response fields. */
+    public Node replaceContent(String nodeRef, String mimetype, String encoding, InputStream data, FieldMask fields) {
+        val header = CreateDocumentHeader.newBuilder().setParentRef(nodeRef).setMimetype(mimetype).setEncoding(encoding);
+        if (fields != null)
+            header.setFields(fields);
+        return upload(ContentServiceGrpc.getReplaceContentMethod(), header.build(), data);
     }
 
     private Node upload(MethodDescriptor<UploadContentRequest, Node> method, CreateDocumentHeader header, InputStream data) {

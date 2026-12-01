@@ -26,6 +26,60 @@ final class SdkNodeMapper {
         if (!selection.needsMetadata()) return target;
         if (!node.hasMetadata()) throw SdkErrors.notImplemented(operation); // Do not fake a full response from an older server.
         var metadata = node.getMetadata();
+        if (selection.selected("isLink") && metadata.hasIsLink()) target.setIsLink(metadata.getIsLink());
+        if (selection.selected("isLocked") && metadata.hasIsLocked()) target.setIsLocked(metadata.getIsLocked());
+        if (selection.selected("isFavorite") && metadata.hasIsFavorite()) target.setIsFavorite(metadata.getIsFavorite());
+        if (selection.selected("allowableOperations") && metadata.getAllowableOperationsCount() > 0)
+            target.setAllowableOperations(metadata.getAllowableOperationsList());
+        if (selection.selected("path") && metadata.hasPath()) {
+            var path = metadata.getPath();
+            var value = new org.alfresco.core.model.PathInfo().elements(path.getElementsList().stream()
+                    .map(element -> new org.alfresco.core.model.PathElement().id(element.getId())
+                            .name(element.getName()).nodeType(element.getType()).aspectNames(element.getAspectsList()))
+                    .toList());
+            if (path.hasComplete()) value.name(path.getName()).isComplete(path.getComplete());
+            target.setPath(value);
+        }
+        if (selection.selected("permissions") && metadata.hasPermissions()) {
+            var permissions = metadata.getPermissions();
+            var value = new org.alfresco.core.model.PermissionsInfo().isInheritanceEnabled(permissions.getInherits())
+                    .settable(permissions.getSettableList());
+            for (var entry : permissions.getEntriesList()) {
+                var permission = new org.alfresco.core.model.PermissionElement().authorityId(entry.getAuthority())
+                        .name(entry.getName()).accessStatus(org.alfresco.core.model.PermissionElement.AccessStatusEnum.valueOf(entry.getStatus()));
+                if (entry.getLocal()) value.addLocallySetItem(permission);
+                else value.addInheritedItem(permission);
+            }
+            target.setPermissions(value);
+        }
+        if (selection.selected("association") && metadata.hasAssociation()
+                && target instanceof org.alfresco.core.model.NodeChildAssociation child) {
+            var association = metadata.getAssociation();
+            child.setAssociation(new org.alfresco.core.model.ChildAssociationInfo()
+                    .assocType(association.getType()).isPrimary(association.getPrimary()));
+        }
+        if (selection.selected("definition") && metadata.hasDefinition()) {
+            var definition = new org.alfresco.core.model.Definition();
+            for (var entry : metadata.getDefinition().getPropertiesList()) {
+                var property = new org.alfresco.core.model.Property().id(entry.getName()).dataType(entry.getType())
+                        .isMultiValued(entry.getMultiValued()).isMandatory(entry.getMandatory())
+                        .isMandatoryEnforced(entry.getMandatoryEnforced()).isProtected(entry.getProtected());
+                if (entry.hasDefaultValue()) property.setDefaultValue(entry.getDefaultValue());
+                if (!entry.getTitle().isEmpty()) property.setTitle(entry.getTitle());
+                if (!entry.getDescription().isEmpty()) property.setDescription(entry.getDescription());
+                for (var entryConstraint : entry.getConstraintsList()) {
+                    var constraint = new org.alfresco.core.model.Constraint().id(entryConstraint.getId())
+                            .type(entryConstraint.getType());
+                    if (!entryConstraint.getTitle().isEmpty()) constraint.setTitle(entryConstraint.getTitle());
+                    if (!entryConstraint.getDescription().isEmpty()) constraint.setDescription(entryConstraint.getDescription());
+                    entryConstraint.getParametersMap().forEach((name, parameter) ->
+                            constraint.putParametersItem(name, property(parameter, operation)));
+                    property.addConstraintsItem(constraint);
+                }
+                definition.addPropertiesItem(property);
+            }
+            target.setDefinition(definition);
+        }
         if (selection.selected("nodeType")) target.setNodeType(metadata.getNodeType());
         if (selection.selected("isFile")) target.setIsFile(metadata.getIsFile());
         if (selection.selected("isFolder")) target.setIsFolder(metadata.getIsFolder());

@@ -6,6 +6,8 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.alfresco.model.ContentModel;
+import org.alfresco.repo.security.authentication.AuthenticationUtil;
+import org.alfresco.repo.security.permissions.AccessDeniedException;
 import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.cmr.dictionary.PropertyDefinition;
 import org.alfresco.service.cmr.model.FileInfo;
@@ -95,6 +97,11 @@ final class NodeWriter {
      * @throws IllegalArgumentException if input validation fails or the requested operation is unsupported
      */
     NodeRef create(NodeRef parent, String name, String type, Map<String, Property> properties, List<String> aspects, Content content) {
+        return create(parent, name, type, properties, aspects, content, false);
+    }
+
+    NodeRef create(NodeRef parent, String name, String type, Map<String, Property> properties,
+                   List<String> aspects, Content content, boolean autoRename) {
         val typeName = type.isBlank() ? ContentModel.TYPE_CONTENT : fileType(type);
         val folder = isFolder(typeName);
         if (folder && content != null)
@@ -102,13 +109,30 @@ final class NodeWriter {
         // Validate everything before touching the repository.
         val values = properties(properties);
         val aspectNames = aspects(aspects);
-        val ref = services.getFileFolderService().create(parent, name(name), typeName).getNodeRef();
+        val validatedName = name(name);
+        val actualName = autoRename ? availableName(parent, validatedName) : validatedName;
+        val ref = services.getFileFolderService().create(parent, actualName, typeName).getNodeRef();
         addAspects(ref, aspectNames);
         if (!values.isEmpty())
             services.getNodeService().addProperties(ref, values);
         if (content != null)
-            write(ref, name, content);
+            write(ref, actualName, content);
         return ref;
+    }
+
+    private String availableName(NodeRef parent, String original) {
+        val nodes = services.getNodeService();
+        String candidate = original;
+        int extensionStart = original.lastIndexOf('.');
+        String extension = extensionStart < 0 ? "" : original.substring(extensionStart);
+        String base = extensionStart < 0 ? original : original.substring(0, extensionStart);
+        for (int suffix = 1; nodes.getChildByName(parent, ContentModel.ASSOC_CONTAINS, candidate) != null; suffix++) {
+            String ending = (base.isEmpty() ? "" : "-") + suffix + extension;
+            if (ending.length() > MAX_NAME_LENGTH)
+                throw new IllegalArgumentException("Automatic rename would exceed the node name limit");
+            candidate = base.substring(0, Math.min(base.length(), MAX_NAME_LENGTH - ending.length())) + ending;
+        }
+        return candidate;
     }
 
     /**
@@ -142,20 +166,34 @@ final class NodeWriter {
      * @throws IllegalArgumentException if input validation fails or the requested operation is unsupported
      */
     NodeRef update(NodeRef ref, String name, String type, Map<String, Property> properties, List<String> addAspects, List<String> removeAspects) {
-        if (name.isEmpty() && type.isEmpty() && properties.isEmpty() && addAspects.isEmpty() && removeAspects.isEmpty())
+        return update(ref, name, type, properties, addAspects, removeAspects, null);
+    }
+
+    NodeRef update(NodeRef ref, String name, String type, Map<String, Property> properties,
+                   List<String> addAspects, List<String> removeAspects, List<String> replacement) {
+        if (replacement != null && (!addAspects.isEmpty() || !removeAspects.isEmpty()))
+            throw new IllegalArgumentException("Aspect replacement cannot be combined with add or remove");
+        if (replacement == null && name.isEmpty() && type.isEmpty() && properties.isEmpty() && addAspects.isEmpty() && removeAspects.isEmpty())
             throw new IllegalArgumentException("Nothing to update: set name, type, properties, add_aspects and/or remove_aspects");
         val typeName = type.isEmpty() ? null : fileType(type);
         if (typeName != null && isFolder(typeName) != isFolder(services.getNodeService().getType(ref)))
             throw new IllegalArgumentException("A document cannot become a folder, nor a folder a document");
         val values = properties(properties);
-        val toAdd = aspects(addAspects);
+        val toAdd = aspects(replacement == null ? addAspects : replacement);
         val toRemove = aspects(removeAspects);
         if (!name.isEmpty())
             fileOperation(() -> services.getFileFolderService().rename(ref, name(name)));
         if (typeName != null)
             services.getNodeService().setType(ref, typeName);
-        addAspects(ref, toAdd);
         val nodes = services.getNodeService();
+        if (replacement != null) {
+            for (val existing : nodes.getAspects(ref)) {
+                if (!NamespaceService.SYSTEM_MODEL_1_0_URI.equals(existing.getNamespaceURI())
+                        && !ContentModel.ASPECT_AUDITABLE.equals(existing) && !toAdd.contains(existing))
+                    toRemove.add(existing);
+            }
+        }
+        addAspects(ref, toAdd);
         for (val aspect : toRemove) if (nodes.hasAspect(ref, aspect))
             nodes.removeAspect(ref, aspect);
         if (!values.isEmpty())
@@ -200,9 +238,20 @@ final class NodeWriter {
      * @throws IllegalArgumentException if input validation fails or the requested operation is unsupported
      */
     void delete(NodeRef ref) {
+        delete(ref, false);
+    }
+
+    void delete(NodeRef ref, boolean permanent) {
         if (protectedFolders().contains(ref))
             throw new IllegalArgumentException("Company Home, Shared Files and the user home folder cannot be deleted");
-        services.getNodeService().deleteNode(ref);
+        val nodes = services.getNodeService();
+        if (permanent) {
+            if (!services.getAuthorityService().hasAdminAuthority()
+                    && !Objects.equals(AuthenticationUtil.getRunAsUser(), services.getOwnableService().getOwner(ref)))
+                throw new AccessDeniedException("Only the owner or an administrator can permanently delete a node");
+            nodes.addAspect(ref, ContentModel.ASPECT_TEMPORARY, null);
+        }
+        nodes.deleteNode(ref);
     }
 
     /**
@@ -211,7 +260,7 @@ final class NodeWriter {
      *
      * @return the node references that delete must refuse
      */
-    private Set<NodeRef> protectedFolders() {
+    Set<NodeRef> protectedFolders() {
         val locator = services.getNodeLocatorService();
         return GrpcServiceSupport.ALIASES.values().stream().map(name -> locator.getNode(name, null, null)).filter(Objects::nonNull).collect(Collectors.toSet());
     }

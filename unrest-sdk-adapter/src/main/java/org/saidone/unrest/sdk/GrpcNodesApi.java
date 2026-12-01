@@ -6,6 +6,9 @@ import org.saidone.unrest.api.ListNavigation;
 import lombok.AllArgsConstructor;
 import lombok.val;
 import org.alfresco.core.model.Node;
+import org.alfresco.core.model.NodeBodyLock;
+import org.saidone.unrest.api.NodeActionRequest;
+import org.saidone.unrest.api.LockNodeRequest;
 import org.alfresco.core.model.NodeBodyCreate;
 import org.alfresco.core.model.NodeBodyUpdate;
 import org.alfresco.core.model.NodeBodyCopy;
@@ -45,12 +48,8 @@ import java.util.regex.Pattern;
 import java.util.function.Supplier;
 
 /**
- * Initial SDK 7.x NodesApi implementation backed by the shared gRPC clients.
- *
- * <p>Supports default metadata snapshots and explicit projections for node reads and name-ascending child pages,
- * and non-permanent deletion.
- * Other operations or options fail with a Feign 501 before repository work. This is a partial implementation,
- * not full REST semantic parity. The caller owns the clients, tickets and channels; no REST fallback occurs.
+ * SDK 7.x NodesApi backed by the shared gRPC clients.
+ * The caller owns the clients, tickets and channels.
  */
 @AllArgsConstructor
 public final class GrpcNodesApi extends UnsupportedNodesApi {
@@ -128,14 +127,12 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         }
     }
 
-    /** Archives a node through the repository service. Permanent deletion is deliberately unsupported. */
+    /** Deletes a node through the repository service. */
     @Override public ResponseEntity<Void> deleteNode(String nodeId, Boolean permanent) {
         val operation = "NodesApi#deleteNode";
         validateId(nodeId, operation);
-        if (Boolean.TRUE.equals(permanent))
-            throw SdkErrors.notImplemented(operation);
         try {
-            nodes.deleteNodeOnce(nodeId);
+            nodes.deleteNodeOnce(nodeId, Boolean.TRUE.equals(permanent));
             return ResponseEntity.noContent().build();
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e, errorDecoder);
@@ -148,12 +145,13 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         validateId(parentId, operation);
         if (body == null || body.getName() == null || body.getName().isBlank() || body.getNodeType() == null || body.getNodeType().isBlank())
             throw SdkErrors.invalid(operation);
-        if (Boolean.TRUE.equals(autoRename) || Boolean.TRUE.equals(majorVersion) || versioningEnabled != null
+        if (Boolean.TRUE.equals(majorVersion) || versioningEnabled != null
                 || body.getPermissions() != null || body.getDefinition() != null || body.getRelativePath() != null
                 || body.getAssociation() != null || present(body.getSecondaryChildren()) || present(body.getTargets()))
             throw SdkErrors.notImplemented(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         val request = CreateNodeRequest.newBuilder().setParentRef(parentId).setName(body.getName()).setType(body.getNodeType())
+                .setAutoRename(Boolean.TRUE.equals(autoRename))
                 .putAllProperties(SdkWriteProperties.encode(body.getProperties(), operation)).setFields(selected.mask());
         if (present(body.getAspectNames()))
             request.addAllAspects(body.getAspectNames());
@@ -166,7 +164,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         if (body == null || body.getName() != null && body.getName().isBlank()
                 || body.getNodeType() != null && body.getNodeType().isBlank())
             throw SdkErrors.invalid(operation);
-        if (body.getAspectNames() != null || body.getPermissions() != null)
+        if (body.getPermissions() != null)
             throw SdkErrors.notImplemented(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         val request = UpdateNodeRequest.newBuilder().setNodeRef(nodeId).setFields(selected.mask())
@@ -175,7 +173,10 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             request.setName(body.getName());
         if (body.getNodeType() != null)
             request.setType(body.getNodeType());
-        if (request.getName().isEmpty() && request.getType().isEmpty() && request.getPropertiesCount() == 0)
+        if (body.getAspectNames() != null)
+            request.setAspectReplacement(org.saidone.unrest.api.AspectReplacement.newBuilder().addAllNames(body.getAspectNames()));
+        if (request.getName().isEmpty() && request.getType().isEmpty() && request.getPropertiesCount() == 0
+                && !request.hasAspectReplacement())
             return getNode(nodeId, include, null, fields);
         return mutation(() -> SdkNodeMapper.map(new Node(), nodes.updateNodeProjected(request.build()), selected, true, operation), operation, 200);
     }
@@ -204,6 +205,40 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         if (body.getName() != null)
             request.setName(body.getName());
         return mutation(() -> SdkNodeMapper.map(new Node(), files.moveProjected(request.build()), selected, true, operation), operation, 200);
+    }
+
+    @Override public ResponseEntity<NodeEntry> lockNode(String nodeId, NodeBodyLock body, List<String> include, List<String> fields) {
+        val operation = "NodesApi#lockNode";
+        validateId(nodeId, operation);
+        if (body == null || body.getTimeToExpire() != null && body.getTimeToExpire() < 0)
+            throw SdkErrors.invalid(operation);
+        val selection = new SdkNodeSelection(fields, include, true, operation);
+        val request = LockNodeRequest.newBuilder().setNodeRef(nodeId).setFields(selection.mask())
+                .setFull(body.getType() == NodeBodyLock.TypeEnum.FULL)
+                .setEphemeral(body.getLifetime() == NodeBodyLock.LifetimeEnum.EPHEMERAL);
+        if (body.getTimeToExpire() != null)
+            request.setTimeToExpire(body.getTimeToExpire());
+        return mutation(() -> SdkNodeMapper.map(new Node(), nodes.lockNode(request.build()), selection, true, operation), operation, 200);
+    }
+
+    @Override public ResponseEntity<NodeEntry> unlockNode(String nodeId, List<String> include, List<String> fields) {
+        return nodeAction(nodeId, include, fields, "NodesApi#unlockNode", nodes::unlockNode);
+    }
+
+    @Override public ResponseEntity<NodeEntry> checkoutNode(String nodeId, List<String> include, List<String> fields) {
+        return nodeAction(nodeId, include, fields, "NodesApi#checkoutNode", nodes::checkoutNode);
+    }
+
+    @Override public ResponseEntity<NodeEntry> cancelCheckoutNode(String nodeId, List<String> include, List<String> fields) {
+        return nodeAction(nodeId, include, fields, "NodesApi#cancelCheckoutNode", nodes::cancelCheckoutNode);
+    }
+
+    private ResponseEntity<NodeEntry> nodeAction(String nodeId, List<String> include, List<String> fields,
+            String operation, java.util.function.Function<NodeActionRequest, org.saidone.unrest.api.Node> action) {
+        validateId(nodeId, operation);
+        val selection = new SdkNodeSelection(fields, include, true, operation);
+        val request = NodeActionRequest.newBuilder().setNodeRef(nodeId).setFields(selection.mask()).build();
+        return mutation(() -> SdkNodeMapper.map(new Node(), action.apply(request), selection, true, operation), operation, 200);
     }
 
     private ResponseEntity<NodeEntry> mutation(Supplier<Node> call, String operation, int status) {
@@ -290,7 +325,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             throw SdkErrors.invalid(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         try {
-            val node = contents.replaceContent(nodeId, "", "", new ByteArrayInputStream(body));
+            val node = contents.replaceContent(nodeId, "", "", new ByteArrayInputStream(body), selected.mask());
             return ResponseEntity.ok(new NodeEntry().entry(SdkNodeMapper.map(new Node(), node, selected, true, operation)));
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e, errorDecoder);
