@@ -5,10 +5,11 @@ import lombok.val;
 import org.alfresco.service.cmr.security.AuthenticationService;
 import org.junit.jupiter.api.Test;
 import org.saidone.unrest.api.*;
-import org.saidone.unrest.api.AuthenticationServiceGrpc;
+import io.grpc.stub.StreamObserver;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.*;
 
 class TicketInterceptorTest {
@@ -48,8 +49,35 @@ class TicketInterceptorTest {
     }
 
     @Test
+    void invalidationUsesOnlyTheValidatedMetadataTicket() {
+        val auth = mock(AuthenticationService.class);
+        when(auth.getCurrentUserName()).thenReturn("caller");
+        val call = mock(ServerCall.class);
+        when(call.getMethodDescriptor()).thenReturn((MethodDescriptor) AuthenticationServiceGrpc.getInvalidateTicketMethod());
+        val observer = mock(StreamObserver.class);
+        val service = new GrpcAuthenticationService(auth);
+        val handler = mock(ServerCallHandler.class);
+        when(handler.startCall(any(), any())).thenAnswer(invocation -> {
+            service.invalidateTicket(TicketRequest.getDefaultInstance(), observer);
+            return new ServerCall.Listener<>() {
+            };
+        });
+        val headers = new Metadata();
+        headers.put(Metadata.Key.of("alfresco-ticket", Metadata.ASCII_STRING_MARSHALLER), "presented-ticket");
+
+        new TicketInterceptor(auth).interceptCall(call, headers, handler);
+
+        val order = inOrder(auth, observer);
+        order.verify(auth).validate("presented-ticket");
+        order.verify(auth).invalidateTicket("presented-ticket");
+        order.verify(observer).onNext(InvalidateTicketResponse.getDefaultInstance());
+        order.verify(observer).onCompleted();
+        assertNull(TicketInterceptor.CURRENT_TICKET.get());
+    }
+
+    @Test
     void everyRepositoryServiceRequiresATicket() {
-        for (val method : List.of(NodeServiceGrpc.getGetPropertiesMethod(), FileFolderServiceGrpc.getListMethod(), ContentServiceGrpc.getGetReaderMethod(), VersionServiceGrpc.getGetVersionHistoryMethod(), SearchServiceGrpc.getQueryMethod(), DictionaryServiceGrpc.getGetModelMethod())) {
+        for (val method : List.of(AuthenticationServiceGrpc.getValidateTicketMethod(), AuthenticationServiceGrpc.getInvalidateTicketMethod(), NodeServiceGrpc.getGetPropertiesMethod(), FileFolderServiceGrpc.getListMethod(), ContentServiceGrpc.getGetReaderMethod(), VersionServiceGrpc.getGetVersionHistoryMethod(), SearchServiceGrpc.getQueryMethod(), DictionaryServiceGrpc.getGetModelMethod())) {
             val auth = mock(AuthenticationService.class);
             val call = mock(ServerCall.class);
             val handler = mock(ServerCallHandler.class);

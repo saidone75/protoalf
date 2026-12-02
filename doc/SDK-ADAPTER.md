@@ -1,6 +1,6 @@
 # Alfresco SDK adapter
 
-`unrest-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `org.alfresco.core.handler.NodesApi` / `NodesApiClient` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
+`unrest-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi` and `AuthenticationApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
@@ -17,6 +17,7 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `lockNode`, `unlockNode` | Native repository locking with SDK lock type, lifetime and expiration options |
 | `checkoutNode`, `cancelCheckoutNode` | Native checkout returning the working copy and cancellation returning the original node |
 | Other NodesApi operations | 501 before repository work |
+| `createTicket`, `validateTicket`, `deleteTicket` | Native Alfresco ticket login, validation and revocation. Return 201, 200 and 204 respectively. |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
@@ -57,7 +58,7 @@ unrest:
 
 A complete runnable setup using the real SDK starter is available in [unrest-examples](../unrest-examples/README.md). Its `sdk` profile includes the shared client beans, YAML settings and original `NodesApi` calls; the default profile retains the direct gRPC example.
 
-The auto-configuration replaces SDK `*ApiClient` bean products in place, preserving their Spring names, qualifiers and primary metadata. `NodesApi` and `NodesApiClient` injections therefore resolve the same gRPC adapter without registering a competing client. Other SDK API clients become explicit 501 clients until implemented. Missing required shared gRPC clients fail startup; they do not cause a REST fallback. In the default disabled mode, existing SDK beans are untouched.
+The auto-configuration replaces SDK `*ApiClient` bean products in place, preserving their Spring names, qualifiers and primary metadata. `NodesApi` and `NodesApiClient` injections therefore resolve the same gRPC adapter without registering a competing client. `AuthenticationApi` and `AuthenticationApiClient` likewise resolve the same ticket adapter. Other SDK API clients become explicit 501 clients until implemented. Missing required shared gRPC clients fail startup; they do not cause a REST fallback. In the default disabled mode, existing SDK beans are untouched.
 
 Existing SDK calls use the same signatures:
 
@@ -68,6 +69,15 @@ val page = nodesApi.listNodeChildren(parentId, 0, 100, List.of("name ASC"),
 ```
 
 For applications without the SDK starter, instantiate `new GrpcNodesApi(nodes, files)` directly or publish that object as a `NodesApiClient` bean. It borrows clients and channels; it never closes them.
+
+## Ticket lifecycle
+
+Provide an `AuthenticationServiceClient` bean when the SDK starter registers `AuthenticationApiClient`. Construct it with the shared gRPC channel and deadline. The credential-free client constructor is sufficient for all three operations.
+
+- `createTicket(TicketBody)` uses the username and password in the request and returns the ticket and username. It does not change the credential provider for other APIs. Missing or blank credentials return 400 and rejected credentials return 403.
+- `validateTicket()` and `deleteTicket()` use the ticket supplied by the Spring `TicketProvider` bean named `unrestSdkAuthenticationTickets`. The two methods have no arguments in the SDK. Supply a provider for the caller's current ticket. Direct callers can pass `TicketProvider.of(ticket)` when constructing `GrpcAuthenticationApi`. A missing ticket returns 400 and a ticket rejected by the gRPC interceptor returns 401. Neither operation retries using a replacement ticket. On successful deletion, the provider is notified to discard the revoked value.
+
+Deploy an updated platform to enable validation and revocation. Both operations use the existing gRPC ticket metadata and are scoped to that exact ticket. Feign request interceptors are not used to select the ticket. Configure any sharing of a provider with node and content calls explicitly.
 
 ## Errors and compatibility limits
 

@@ -25,7 +25,7 @@ class GrpcClientConfiguration {
     }
 
     @Bean
-    TicketProvider ticketProvider(ManagedChannel channel, AlfrescoConnectionProperties settings) {
+    AuthenticationServiceClient ticketProvider(ManagedChannel channel, AlfrescoConnectionProperties settings) {
         return new AuthenticationServiceClient(channel, settings.username(), settings.password(), settings.deadline());
     }
 
