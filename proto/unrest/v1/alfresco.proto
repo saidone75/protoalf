@@ -9,6 +9,9 @@ import "google/protobuf/field_mask.proto";
 service AuthenticationService {
  // Authenticates and returns the ticket of the authenticated user in the same call.
  rpc Authenticate(LoginRequest) returns (LoginResponse);
+ // Uses the ticket supplied in alfresco-ticket metadata.
+ rpc ValidateTicket(TicketRequest) returns (LoginResponse);
+ rpc InvalidateTicket(TicketRequest) returns (InvalidateTicketResponse);
 }
 
 service NodeService {
@@ -125,6 +128,8 @@ message NodePermissions { bool inherits = 1; repeated NodePermission entries = 2
 // AuthenticationService
 message LoginRequest { string user = 1; string password = 2; }
 message LoginResponse { string ticket = 1; }
+message TicketRequest { }
+message InvalidateTicketResponse { }
 
 // Write requests use typed properties; former text-map/list field numbers are reserved, not reused.
 // NodeService

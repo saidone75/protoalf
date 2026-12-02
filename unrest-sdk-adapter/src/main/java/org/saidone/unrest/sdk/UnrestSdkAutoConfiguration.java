@@ -4,7 +4,10 @@ import lombok.val;
 import feign.codec.ErrorDecoder;
 import org.springframework.beans.factory.annotation.Qualifier;
 
+import org.alfresco.authentication.handler.AuthenticationApiClient;
 import org.alfresco.core.handler.NodesApiClient;
+import org.saidone.unrest.client.AuthenticationServiceClient;
+import org.saidone.unrest.client.TicketProvider;
 import org.saidone.unrest.client.FileFolderServiceClient;
 import org.saidone.unrest.client.ContentServiceClient;
 import org.saidone.unrest.client.NodeServiceClient;
@@ -21,7 +24,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
 /**
- * Opt-in replacement of the SDK's NodesApiClient bean, preserving its name, qualifiers and primary metadata.
+ * Opt-in replacement of SDK API clients, preserving bean names, qualifiers and primary metadata.
  *
  * <p>Provide shared NodeServiceClient and FileFolderServiceClient beans and set unrest.sdk.enabled=true.
  * The original Feign targets are never called. Other SDK API clients return explicit Feign 501 responses.
@@ -36,13 +39,17 @@ public class UnrestSdkAutoConfiguration {
     @Bean
     static BeanPostProcessor unrestSdkNodesApiPostProcessor(ObjectProvider<NodeServiceClient> nodes,
             ObjectProvider<FileFolderServiceClient> files, ObjectProvider<ContentServiceClient> contents,
+            ObjectProvider<AuthenticationServiceClient> authentication,
+            @Qualifier("unrestSdkAuthenticationTickets") ObjectProvider<TicketProvider> authenticationTickets,
             @Qualifier("unrestSdkErrorDecoder") ObjectProvider<ErrorDecoder> decoder) {
         return new BeanPostProcessor() {
 
             @Override public Object postProcessAfterInitialization(Object bean, String beanName) {
                 if (bean instanceof NodesApiClient && !(bean instanceof GrpcNodesApi))
                     return new GrpcNodesApi(nodes.getObject(), files.getObject(), contents.getIfAvailable(), decoder.getIfAvailable());
-                if (bean instanceof GrpcNodesApi || Proxy.isProxyClass(bean.getClass())
+                if (bean instanceof AuthenticationApiClient && !(bean instanceof GrpcAuthenticationApi))
+                    return new GrpcAuthenticationApi(authentication.getObject(), authenticationTickets.getIfAvailable(), decoder.getIfAvailable());
+                if (bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || Proxy.isProxyClass(bean.getClass())
                         && Proxy.getInvocationHandler(bean) instanceof UnsupportedSdkClient)
                     return bean;
                 val interfaces = ClassUtils.getAllInterfacesForClassAsSet(bean.getClass()).stream()

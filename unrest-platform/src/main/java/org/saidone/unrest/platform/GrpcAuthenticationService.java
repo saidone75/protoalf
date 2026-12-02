@@ -11,11 +11,13 @@ import org.alfresco.service.cmr.security.AuthenticationService;
 import org.saidone.unrest.api.AuthenticationServiceGrpc;
 import org.saidone.unrest.api.LoginRequest;
 import org.saidone.unrest.api.LoginResponse;
+import org.saidone.unrest.api.InvalidateTicketResponse;
+import org.saidone.unrest.api.TicketRequest;
 
 /**
- * Authenticates Alfresco credentials and returns the resulting repository ticket.
+ * Exchanges Alfresco credentials for a ticket and handles validation and revocation of the presented ticket.
  *
- * <p>This is the only service operation allowed without an existing {@code alfresco-ticket} header. It combines
+ * <p>Credential authentication is the only operation allowed without an existing {@code alfresco-ticket} header. It combines
  * Alfresco authentication and retrieval of the current ticket in one RPC. The previous thread-local
  * authentication is restored on both success and failure; authentication does not remain attached to the gRPC
  * worker thread.
@@ -69,6 +71,32 @@ public final class GrpcAuthenticationService extends AuthenticationServiceGrpc.A
             AuthenticationUtil.popAuthentication();
         }
         observer.onNext(LoginResponse.newBuilder().setTicket(ticket).build());
+        observer.onCompleted();
+    }
+
+    @Override public void validateTicket(TicketRequest request, StreamObserver<LoginResponse> observer) {
+        val ticket = TicketInterceptor.CURRENT_TICKET.get();
+        if (ticket == null) {
+            observer.onError(Status.UNAUTHENTICATED.asRuntimeException());
+            return;
+        }
+        observer.onNext(LoginResponse.newBuilder().setTicket(ticket).build());
+        observer.onCompleted();
+    }
+
+    @Override public void invalidateTicket(TicketRequest request, StreamObserver<InvalidateTicketResponse> observer) {
+        val ticket = TicketInterceptor.CURRENT_TICKET.get();
+        if (ticket == null) {
+            observer.onError(Status.UNAUTHENTICATED.asRuntimeException());
+            return;
+        }
+        try {
+            authentication.invalidateTicket(ticket);
+        } catch (AuthenticationException e) {
+            observer.onError(Status.NOT_FOUND.withDescription("Alfresco ticket no longer valid").asRuntimeException());
+            return;
+        }
+        observer.onNext(InvalidateTicketResponse.getDefaultInstance());
         observer.onCompleted();
     }
 }

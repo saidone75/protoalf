@@ -88,7 +88,7 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 5. **Define authentication and caller-identity compatibility.**
 
-    Shared gRPC clients currently determine the Alfresco identity; Feign OAuth2/basic interceptors and delegated authentication are not translated. Define supported authentication modes and whether per-request delegation is required. Test user isolation, permissions, ticket renewal and concurrent calls, without silently substituting a shared service identity for a delegated caller.
+    The SDK ticket API now supports create, validate and delete via gRPC. Validation and deletion use an explicitly configured caller ticket provider. Shared gRPC clients determine the identity for other APIs; Feign OAuth2/basic interceptors and delegated authentication are not translated. Define supported authentication modes and whether per-request delegation is required. Test user isolation, permissions, ticket renewal and concurrent calls, without silently substituting a shared service identity for a delegated caller.
 
 6. **Implement the remaining SDK API interfaces.**
 
@@ -106,10 +106,9 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 Prioritize these gaps within the corresponding SDK items above. Implement them through gRPC using native Alfresco Java services.
 
-1. Implement `AuthenticationApi.createTicket`.
-2. Implement `PeopleApi.getPerson`, including the administrator capability data Vault reads.
-3. Implement `GroupsApi.listGroupMembershipsForPerson`.
-4. Implement `SearchApi.search` with the request options used by Vault.
+1. Implement `PeopleApi.getPerson`, including the administrator capability data Vault reads.
+2. Implement `GroupsApi.listGroupMembershipsForPerson`.
+3. Implement `SearchApi.search` with the request options used by Vault.
 
 ## Performance optimization
 

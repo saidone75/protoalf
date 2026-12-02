@@ -6,6 +6,8 @@ import lombok.val;
 import org.saidone.unrest.api.AuthenticationServiceGrpc.AuthenticationServiceBlockingStub;
 import org.saidone.unrest.api.AuthenticationServiceGrpc;
 import org.saidone.unrest.api.LoginRequest;
+import org.saidone.unrest.api.TicketRequest;
+import org.saidone.unrest.api.TicketRequest;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
@@ -102,6 +104,21 @@ public class AuthenticationServiceClient implements TicketProvider {
         if (value.isEmpty())
             throw new IllegalStateException("The server returned no ticket for user %s".formatted(user));
         return value;
+    }
+
+    /** Validates the supplied Alfresco ticket and returns its identifier. */
+    public String validateTicket(String ticket) {
+        return ticketStub(ticket).validateTicket(TicketRequest.getDefaultInstance()).getTicket();
+    }
+
+    /** Revokes the supplied Alfresco ticket in the repository. */
+    public void invalidateTicket(String ticket) {
+        ticketStub(ticket).invalidateTicket(TicketRequest.getDefaultInstance());
+        invalidate(ticket);
+    }
+
+    private AuthenticationServiceBlockingStub ticketStub(String ticket) {
+        return new ClientCallSupport(TicketProvider.of(ticket), deadline).authenticated(stub, ticket);
     }
 
     /**

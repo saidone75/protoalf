@@ -34,7 +34,7 @@ final class SdkErrors {
     static RuntimeException from(String operation, StatusRuntimeException failure, ErrorDecoder decoder) {
         val status = switch (failure.getStatus().getCode()) {
             case INVALID_ARGUMENT, OUT_OF_RANGE -> 400;
-            case UNAUTHENTICATED -> 401;
+            case UNAUTHENTICATED -> operation.equals("AuthenticationApi#createTicket") ? 403 : 401;
             case PERMISSION_DENIED -> 403;
             case NOT_FOUND -> 404;
             case ALREADY_EXISTS, ABORTED -> 409;
@@ -67,7 +67,7 @@ final class SdkErrors {
         val headers = contentRange == null ? Map.<String, Collection<String>>of("Content-Type", List.of("application/json"))
                 : Map.<String, Collection<String>>of("Content-Type", List.of("application/json"), "Content-Range", List.of(contentRange));
         val name = operation.substring(operation.lastIndexOf('#') + 1);
-        val method = name.startsWith("get") || name.startsWith("list") ? Request.HttpMethod.GET
+        val method = name.startsWith("get") || name.startsWith("list") || name.equals("validateTicket") ? Request.HttpMethod.GET
                 : name.startsWith("delete") ? Request.HttpMethod.DELETE
                 : name.startsWith("update") ? Request.HttpMethod.PUT : Request.HttpMethod.POST;
         val request = Request.create(method, "grpc://unrest/sdk/" + operation.replace('#', '/'),

@@ -13,8 +13,9 @@ import org.saidone.unrest.api.AuthenticationServiceGrpc;
  *
  * <p>The exact credential-authentication RPC is passed through without a ticket. Every other RPC requires a
  * non-blank {@code alfresco-ticket} header that Alfresco accepts. The interceptor restores thread-local
- * Alfresco authentication immediately after validation and records only the resulting username in {@link
- * #USER}. Repository adapters establish that identity again when executing their transaction callbacks.
+ * Alfresco authentication immediately after validation and records the resulting username in {@link
+ * #USER}. Only ticket lifecycle handlers also receive the validated ticket. Repository adapters establish
+ * that identity again when executing their transaction callbacks.
  *
  * <p>Missing or invalid tickets close the call with {@code UNAUTHENTICATED} before the handler is invoked.
  */
@@ -25,6 +26,7 @@ public final class TicketInterceptor implements ServerInterceptor {
      * Authenticated username carried by the gRPC context and used by repository transaction callbacks.
      */
     static final Context.Key<String> USER = Context.key("alfresco-user");
+    static final Context.Key<String> CURRENT_TICKET = Context.key("alfresco-current-ticket");
 
     /**
      * Exact RPC method name allowed to exchange credentials without a ticket.
@@ -74,7 +76,11 @@ public final class TicketInterceptor implements ServerInterceptor {
         } finally {
             AuthenticationUtil.popAuthentication();
         }
-        return Contexts.interceptCall(Context.current().withValue(USER, user), call, headers, next);
+        val method = call.getMethodDescriptor().getFullMethodName();
+        val context = Context.current().withValue(USER, user);
+        val forwardTicket = method.equals(AuthenticationServiceGrpc.getValidateTicketMethod().getFullMethodName())
+                || method.equals(AuthenticationServiceGrpc.getInvalidateTicketMethod().getFullMethodName());
+        return Contexts.interceptCall(forwardTicket ? context.withValue(CURRENT_TICKET, ticket) : context, call, headers, next);
     }
 
     /**
