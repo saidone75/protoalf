@@ -1,6 +1,6 @@
 # Alfresco SDK adapter
 
-`unrest-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi` and `AuthenticationApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
+`unrest-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi` and `PeopleApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
@@ -18,6 +18,7 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `checkoutNode`, `cancelCheckoutNode` | Native checkout returning the working copy and cancellation returning the original node |
 | Other NodesApi operations | 501 before repository work |
 | `createTicket`, `validateTicket`, `deleteTicket` | Native Alfresco ticket login, validation and revocation. Return 201, 200 and 204 respectively. |
+| `PeopleApi.getPerson` | Native person lookup by ID or `-me-`, including `capabilities.isAdmin` and flat field selection |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
@@ -70,7 +71,14 @@ val page = nodesApi.listNodeChildren(parentId, 0, 100, List.of("name ASC"),
 
 For applications without the SDK starter, instantiate `new GrpcNodesApi(nodes, files)` directly or publish that object as a `NodesApiClient` bean. It borrows clients and channels; it never closes them.
 
+## Person lookup
+
+Configure a shared `PersonServiceClient` bean with the gRPC channel, ticket provider and deadline to enable `PeopleApi.getPerson` in Spring. Direct callers can construct `new GrpcPeopleApi(people)`. The lookup uses the updated platform's `PersonService` and runs Alfresco's native person lookup under the identity supplied by the client ticket.
+
+The SDK returns `PersonEntry` with the native capabilities, profile, company and custom metadata. Pass null for the default response or request flat fields such as `List.of("id", "capabilities")`. Additional `PeopleApi` methods return 501.
+
 ## Ticket lifecycle
+
 
 Provide an `AuthenticationServiceClient` bean when the SDK starter registers `AuthenticationApiClient`. Construct it with the shared gRPC channel and deadline. The credential-free client constructor is sufficient for all three operations.
 

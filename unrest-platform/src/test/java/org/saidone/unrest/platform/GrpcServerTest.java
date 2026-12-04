@@ -4,6 +4,7 @@ import lombok.val;
 import org.alfresco.service.ServiceRegistry;
 import org.alfresco.repo.node.archive.NodeArchiveService;
 import org.alfresco.repo.rendition2.SynchronousTransformClient;
+import org.alfresco.rest.api.People;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.PropertyPlaceholderConfigurer;
@@ -31,6 +32,7 @@ class GrpcServerTest {
             context.getBeanFactory().registerSingleton("ServiceRegistry", mock(ServiceRegistry.class));
             context.getBeanFactory().registerSingleton("synchronousTransformClient", mock(SynchronousTransformClient.class));
             context.getBeanFactory().registerSingleton("nodeArchiveService", mock(NodeArchiveService.class));
+            context.getBeanFactory().registerSingleton("people", mock(People.class));
             new XmlBeanDefinitionReader(context).loadBeanDefinitions(new ClassPathResource("alfresco/module/unrest-platform/context/grpc-context.xml"));
             val placeholders = new PropertyPlaceholderConfigurer();
             placeholders.setProperties(properties);
