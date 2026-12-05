@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"org.saidone.unrest.client"},{"l":"org.saidone.unrest.example"},{"l":"org.saidone.unrest.mcp"},{"l":"org.saidone.unrest.platform"},{"l":"org.saidone.unrest.sdk"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"org.saidone.restless.client"},{"l":"org.saidone.restless.example"},{"l":"org.saidone.restless.mcp"},{"l":"org.saidone.restless.platform"},{"l":"org.saidone.restless.sdk"}];updateSearchResults();

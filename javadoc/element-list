@@ -1,5 +1,5 @@
-org.saidone.unrest.client
-org.saidone.unrest.example
-org.saidone.unrest.mcp
-org.saidone.unrest.platform
-org.saidone.unrest.sdk
+org.saidone.restless.client
+org.saidone.restless.example
+org.saidone.restless.mcp
+org.saidone.restless.platform
+org.saidone.restless.sdk
