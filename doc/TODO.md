@@ -120,7 +120,12 @@ Target: `restless-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setu
 
     Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Compare `PeopleApi.getPerson` for `-me-`, a named user, a missing user and the capabilities of an administrator and a regular user. Compare person group pages for self, administrator and denied callers, including inherited memberships and continuation. Compare the Vault AFTS search workflow for result IDs, continuation, totals and permission filtering on live ACS. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
 
+### Alfresco Node Processor compatibility
+
+The adapter covers the SDK calls used by Node Processor's node tree, workspace search, metadata and ACL processors, trashcan collector and processor, and version downloads. Compare the full workflow against REST on live ACS with identical users and fixtures. Verify DOC/PDF version history and bytes, archive paging and original-location restore, and direct ACL replacement, including site inheritance and an unauthorized caller.
+
 ## Performance optimization
+
 
 Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and reduce latency compared with equivalent REST operations. These priorities come from static code inspection; expected benefits must be validated on a live ACS instance. Preserve repository permissions, transaction semantics and bounded resource usage.
 
@@ -152,7 +157,7 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 4. **High priority for bulk workloads: add bounded batch operations.**
 
-    Sources: `proto/unrest/v1/alfresco.proto`, platform service adapters and Java clients.
+    Sources: `proto/restless/v1/alfresco.proto`, platform service adapters and Java clients.
 
     Reading or updating many nodes currently requires individual RPCs, ticket validations and transactions. Add batch reads and writes with bounded request/response sizes and explicit transaction boundaries. Define ordering, per-item errors, partial success and retry semantics before implementation. Benchmark batch sizes and concurrency; avoid a single transaction spanning an entire import or export.
 

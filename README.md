@@ -28,11 +28,11 @@ Work in progress.
 
 - `restless-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
 - `restless-client`: one Java client per repository service, sharing ticket authentication and streaming support.
-- `restless-sdk-adapter`: Alfresco SDK 7.x adapter for node operations, ticket lifecycle, person lookup, group memberships and search ([coverage and setup](doc/SDK-ADAPTER.md)).
+- `restless-sdk-adapter`: Alfresco SDK 7.x adapter for node operations, ticket lifecycle, person lookup, group memberships, search, versions and trashcan operations ([coverage and setup](doc/SDK-ADAPTER.md)).
 - `restless-mcp`: Spring AI MCP server using the gRPC client.
 - `restless-examples`: Spring Boot examples for direct gRPC and SDK usage ([run instructions](restless-examples/README.md)).
 
-The shared contract is in [`proto/unrest/v1/alfresco.proto`](proto/unrest/v1/alfresco.proto).
+The shared contract is in [`proto/restless/v1/alfresco.proto`](proto/restless/v1/alfresco.proto).
 API details are in the [Javadoc](https://saidone75.github.io/restless-alfresco/javadoc/).
 Folder listings can skip exact totals; existing calls keep exact counting by default.
 Listings and searches return name, type and properties by default; use a `*` field mask or `NodeServiceClient.getNode` for complete snapshots.

@@ -154,19 +154,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
                             <relocations>
                                 <relocation>
                                     <pattern>io.grpc</pattern>
-                                    <shadedPattern>org.saidone.unrest.platform.internal.grpc</shadedPattern>
+                                    <shadedPattern>org.saidone.restless.platform.internal.grpc</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.google.protobuf</pattern>
-                                    <shadedPattern>org.saidone.unrest.platform.internal.protobuf</shadedPattern>
+                                    <shadedPattern>org.saidone.restless.platform.internal.protobuf</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.google.common</pattern>
-                                    <shadedPattern>org.saidone.unrest.platform.internal.guava</shadedPattern>
+                                    <shadedPattern>org.saidone.restless.platform.internal.guava</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>io.perfmark</pattern>
-                                    <shadedPattern>org.saidone.unrest.platform.internal.perfmark</shadedPattern>
+                                    <shadedPattern>org.saidone.restless.platform.internal.perfmark</shadedPattern>
                                 </relocation>
                             </relocations>
                             <filters>

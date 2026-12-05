@@ -18,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # Alfresco SDK adapter
 
-`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi`, `GroupsApi` and `SearchApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
+`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi`, `GroupsApi`, `SearchApi`, `VersionsApi` and `TrashcanApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
@@ -30,7 +30,7 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `getNodeContent` | Single-use Resource with MIME type, length, disposition and Last-Modified when available. Supports one byte range (206 or Feign 416), If-Modified-Since (304) and inline preview for selected MIME types. |
 | `updateNodeContent` | Streams the SDK byte array to replace existing content. Major version, version comment and rename options return 501. Requires a platform with ReplaceContent. |
 | `createNode` | Creates a file or folder with a name, type, optional aspects and scalar/list properties. Returns 201. |
-| `updateNode` | Renames, changes type or merges supported properties. Aspect replacement and ACL changes return 501. |
+| `updateNode` | Renames, changes type or merges supported properties. Supports aspect replacement and updates to direct ACLs and inheritance. |
 | `copyNode`, `moveNode` | Copy or move to the supplied parent with an optional new name. Return 201 and 200 respectively. |
 | `lockNode`, `unlockNode` | Native repository locking with SDK lock type, lifetime and expiration options |
 | `checkoutNode`, `cancelCheckoutNode` | Native checkout returning the working copy and cancellation returning the original node |
@@ -39,11 +39,13 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `PeopleApi.getPerson` | Native person lookup by ID or `-me-`, including `capabilities.isAdmin` and flat field selection |
 | `GroupsApi.listGroupMembershipsForPerson` | Native person group lookup with pagination, sorting, filters, selected fields and optional `parentIds` and `zones` |
 | `SearchApi.search` | Workspace AFTS/CMIS queries with pagination, hit scores, selected node fields and supported AFTS sorts |
+| `VersionsApi.listVersionHistory`, `getVersion`, `getVersionContent` | Projected frozen history, lookup by label and streamed version content |
+| `TrashcanApi.listDeletedNodes`, `getDeletedNode`, `restoreDeletedNode`, `deleteDeletedNode` | Caller-scoped listing, archived metadata, restore to the original location and permanent purge |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
 
-Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Creation supports auto-rename and updates can replace the aspect list. Version settings, ACL changes and associations on writes remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
+Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Creation supports auto-rename and updates can replace the aspect list. Version settings and associations on writes remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
 
 ## Node read representations
 
@@ -67,12 +69,12 @@ SDK writes use the SDK `fields` and supported `include` options to map the resul
 
 ## Existing SDK Spring Boot application
 
-Add `org.saidone:restless-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.unrest.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
+Add `org.saidone:restless-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.restless.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
 
 Enable replacement in `application.yml`:
 
 ```yaml
-unrest:
+restless:
   sdk:
     enabled: true
 ```
@@ -103,7 +105,16 @@ Configure a `GroupServiceClient` Spring bean with the shared gRPC channel, ticke
 
 Select flat fields or include `parentIds` and `zones`. Includes for `description` and `hasSubgroups` and the other `GroupsApi` operations return 501.
 
+## Alfresco Node Processor
+
+Node Processor calls against Alfresco SDK 7.3.3 use the shared node, file/folder, search, archive, version and content clients. Add `NodeArchiveServiceClient` and `VersionServiceClient` Spring beans with the same channel, ticket provider and deadline. `ContentServiceClient` also serves historical content downloads. Deploy a platform with the new archive, version and permission RPCs.
+
+`NodesApi.updateNode` uses a single mutation when the body includes direct permissions or inheritance. An explicit local list replaces the direct ACL; an empty list clears it, and an omitted list preserves it. Alfresco's secured permission service enforces authorization. The processor's workspace search field list is accepted; version and archive fields are absent from ordinary workspace hits.
+
+Restoring a deleted node to an alternate destination and rendition operations remain unsupported. The archive service uses Alfresco's original-location restore behavior.
+
 ## Search
+
 
 Register a `SearchServiceClient` Spring bean with the shared channel, ticket provider and deadline, or construct `new GrpcSearchApi(search)`. Deploy a platform with gRPC search score support for default SDK results. The adapter runs the query as the user identified by the shared ticket.
 
@@ -119,7 +130,7 @@ AFTS supports property and score sorts. CMIS uses the query's `ORDER BY` clause.
 Provide an `AuthenticationServiceClient` bean when the SDK starter registers `AuthenticationApiClient`. Construct it with the shared gRPC channel and deadline. The credential-free client constructor is sufficient for all three operations.
 
 - `createTicket(TicketBody)` uses the username and password in the request and returns the ticket and username. It does not change the credential provider for other APIs. Missing or blank credentials return 400 and rejected credentials return 403.
-- `validateTicket()` and `deleteTicket()` use the ticket supplied by the Spring `TicketProvider` bean named `unrestSdkAuthenticationTickets`. The two methods have no arguments in the SDK. Supply a provider for the caller's current ticket. Direct callers can pass `TicketProvider.of(ticket)` when constructing `GrpcAuthenticationApi`. A missing ticket returns 400 and a ticket rejected by the gRPC interceptor returns 401. Neither operation retries using a replacement ticket. On successful deletion, the provider is notified to discard the revoked value.
+- `validateTicket()` and `deleteTicket()` use the ticket supplied by the Spring `TicketProvider` bean named `restlessSdkAuthenticationTickets`. The two methods have no arguments in the SDK. Supply a provider for the caller's current ticket. Direct callers can pass `TicketProvider.of(ticket)` when constructing `GrpcAuthenticationApi`. A missing ticket returns 400 and a ticket rejected by the gRPC interceptor returns 401. Neither operation retries using a replacement ticket. On successful deletion, the provider is notified to discard the revoked value.
 
 Deploy an updated platform to enable validation and revocation. Both operations use the existing gRPC ticket metadata and are scoped to that exact ticket. Feign request interceptors are not used to select the ticket. Configure any sharing of a provider with node and content calls explicitly.
 
@@ -127,7 +138,7 @@ Deploy an updated platform to enable validation and revocation. Both operations 
 
 The default mapping uses the Feign exception hierarchy and a sanitized JSON body containing `error.statusCode` and `error.briefSummary`. It maps invalid arguments to 400, unauthenticated calls to 401, permission failures to 403, missing nodes to 404, conflicts to 409, other failed preconditions to 412, exhausted limits to 429, and unavailable or timed-out calls to 503 or 504. Unsupported operations return 501. Invalid byte ranges return 416 with `Content-Range` when the total size is known.
 
-To customize errors derived from gRPC statuses and SDK range failures, register a Spring `ErrorDecoder` bean named `unrestSdkErrorDecoder`, or pass the decoder as the fourth argument to `GrpcNodesApi`. It receives an operation key such as `NodesApi#getNode` and a synthetic Feign response with a `grpc://unrest/sdk/...` request URL. The response carries the mapped status, sanitized JSON and applicable headers. A returned runtime exception is propagated directly, a checked exception is wrapped in `UndeclaredThrowableException`, and null keeps the default mapping. Local validation errors and explicitly unsupported operations retain their standard Feign exceptions. Download errors after the resource has been handed off surface as I/O errors when reading the stream.
+To customize errors derived from gRPC statuses and SDK range failures, register a Spring `ErrorDecoder` bean named `restlessSdkErrorDecoder`, or pass the decoder as the fourth argument to `GrpcNodesApi`. It receives an operation key such as `NodesApi#getNode` and a synthetic Feign response with a `grpc://restless/sdk/...` request URL. The response carries the mapped status, sanitized JSON and applicable headers. A returned runtime exception is propagated directly, a checked exception is wrapped in `UndeclaredThrowableException`, and null keeps the default mapping. Local validation errors and explicitly unsupported operations retain their standard Feign exceptions. Download errors after the resource has been handed off surface as I/O errors when reading the stream.
 
 The adapter does not invoke Feign's `Retryer`, even if the decoder returns `RetryableException`. Unary SDK mutations and content replacement have one application-level submission. A rejected ticket is invalidated for the next operation. Reads retain the shared client's bounded ticket renewal. Alfresco transaction retries and gRPC transport behavior are separate. If supplying your own channel, avoid configured retry or hedging policies for mutation RPCs. An interrupted or timed-out write may already have committed, so check repository state before resubmitting.
 
@@ -137,4 +148,6 @@ Contract tests use original SDK types, in-process gRPC services and Spring conte
 
 ## restless-alfresco naming
 
-Java packages, including generated API classes, now use `org.saidone.unrest`; the shared source contract is `proto/unrest/v1/alfresco.proto`. Existing Java consumers must update imports and rebuild. The wire namespace `protoalf.v1`, server configuration keys `protoalf.*`, `PROTOALF_*` environment options, previous Alfresco module aliases, Compose project identity and benchmark fixture seeds remain legacy compatibility identifiers. Changing them blindly would break existing connections, configuration, persisted volumes or baseline fingerprints. They are not names used for new modules or adapter classes.
+Java packages, including generated stubs, use `org.saidone.restless`. The source contract is `proto/restless/v1/alfresco.proto`. Rebuild Java consumers with the updated imports. Spring consumers must use the `restless.sdk.*` property prefix and the `restlessSdkAuthenticationTickets` and `restlessSdkErrorDecoder` bean names where applicable.
+
+The gRPC wire namespace is `protoalf.v1`. Alfresco settings continue to use `protoalf.*`, environment options use `PROTOALF_*`, and existing Alfresco module aliases, Compose project identity and benchmark fixture seeds preserve upgrade and baseline compatibility.

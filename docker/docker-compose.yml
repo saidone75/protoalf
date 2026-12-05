@@ -29,7 +29,7 @@ services:
       - grpc-certs:/certs
 
   acs:
-    image: unrest-acs:development
+    image: restless-acs:development
     build:
       # Filtered Dockerfile + module JAR, produced by `mvn package` in restless-platform
       context: ../restless-platform/target

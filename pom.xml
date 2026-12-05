@@ -80,7 +80,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
                         <header>restless-alfresco</header>
                         <doclint>none</doclint>
                         <!-- Both platform and client generate this package from the same contract. -->
-                        <excludePackageNames>org.saidone.unrest.api</excludePackageNames>
+                        <excludePackageNames>org.saidone.restless.api</excludePackageNames>
                     </configuration>
                 </plugin>
                 <!-- Since JDK 23 javac runs no annotation processor found on the classpath: Lombok must be declared -->
