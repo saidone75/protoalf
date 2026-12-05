@@ -33,7 +33,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
     <properties>
         <java.version>21</java.version>
         <!-- Align the example application's runtime with the pinned Alfresco SDK. -->
-        <spring-boot.version>4.0.6</spring-boot.version>
+        <spring-boot.version>4.2.0</spring-boot.version>
         <alfresco-sdk.version>7.3.3</alfresco-sdk.version>
     </properties>
 
