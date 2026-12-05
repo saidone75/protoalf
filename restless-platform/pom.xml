@@ -49,7 +49,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
         <docker.share.image>alfresco/alfresco-share</docker.share.image>
 
         <!-- JRebel Hot reloading of classpath stuff and web resource stuff -->
-        <jrebel.version>1.1.8</jrebel.version>
+        <jrebel.version>1.2.2</jrebel.version>
 
         <!-- This parameter is only required for those cases in which ACS is not exposed in http://localhost:8080/alfresco (i.e. Windows Docker) -->
         <test.acs.endpoint.path></test.acs.endpoint.path>
