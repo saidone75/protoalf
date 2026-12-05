@@ -6,6 +6,7 @@ import org.saidone.unrest.client.AuthenticationServiceClient;
 import org.saidone.unrest.client.FileFolderServiceClient;
 import org.saidone.unrest.client.ContentServiceClient;
 import org.saidone.unrest.client.NodeServiceClient;
+import org.saidone.unrest.client.GroupServiceClient;
 import org.saidone.unrest.client.PersonServiceClient;
 import org.saidone.unrest.client.SearchServiceClient;
 import org.saidone.unrest.client.TicketProvider;
@@ -48,6 +49,11 @@ class GrpcClientConfiguration {
     @Bean
     PersonServiceClient personServiceClient(ManagedChannel channel, TicketProvider tickets, AlfrescoConnectionProperties settings) {
         return new PersonServiceClient(channel, tickets, settings.deadline());
+    }
+
+    @Bean
+    GroupServiceClient groupServiceClient(ManagedChannel channel, TicketProvider tickets, AlfrescoConnectionProperties settings) {
+        return new GroupServiceClient(channel, tickets, settings.deadline());
     }
 
     @Bean

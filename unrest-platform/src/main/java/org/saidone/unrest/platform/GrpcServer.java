@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import lombok.Setter;
 import org.alfresco.repo.node.archive.NodeArchiveService;
+import org.alfresco.rest.api.Groups;
 import org.alfresco.rest.api.People;
 import org.alfresco.repo.rendition2.SynchronousTransformClient;
 import org.alfresco.service.ServiceRegistry;
@@ -75,6 +76,9 @@ public final class GrpcServer {
 
     /** Native Alfresco person lookup, supplied by the platform Spring context. */
     @Setter private People people;
+
+    /** Native Alfresco group lookup, supplied by the platform Spring context. */
+    @Setter private Groups groups;
 
     /** Per-upload retained payload threshold in bytes; zero selects disk staging immediately. */
     @Setter private long uploadMemoryThreshold = 1048576;
@@ -192,6 +196,8 @@ public final class GrpcServer {
             val adapters = new ArrayList<BindableService>(List.of(new GrpcAuthenticationService(services.getAuthenticationService()), new GrpcNodeService(services), new GrpcFileFolderService(services), contentService, new GrpcVersionService(services), new GrpcSearchService(services), new GrpcDictionaryService(services)));
             if (people != null)
                 adapters.add(new GrpcPersonService(services, people));
+            if (groups != null)
+                adapters.add(new GrpcGroupService(services, groups));
             if (archive != null)
                 adapters.add(new GrpcNodeArchiveService(services, archive));
             for (val service : adapters) {

@@ -6,7 +6,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.alfresco.authentication.handler.AuthenticationApiClient;
 import org.alfresco.core.handler.NodesApiClient;
+import org.alfresco.core.handler.GroupsApiClient;
 import org.alfresco.core.handler.PeopleApiClient;
+import org.saidone.unrest.client.GroupServiceClient;
 import org.saidone.unrest.client.PersonServiceClient;
 import org.saidone.unrest.client.AuthenticationServiceClient;
 import org.saidone.unrest.client.TicketProvider;
@@ -43,6 +45,7 @@ public class UnrestSdkAutoConfiguration {
             ObjectProvider<FileFolderServiceClient> files, ObjectProvider<ContentServiceClient> contents,
             ObjectProvider<AuthenticationServiceClient> authentication,
             ObjectProvider<PersonServiceClient> people,
+            ObjectProvider<GroupServiceClient> groups,
             @Qualifier("unrestSdkAuthenticationTickets") ObjectProvider<TicketProvider> authenticationTickets,
             @Qualifier("unrestSdkErrorDecoder") ObjectProvider<ErrorDecoder> decoder) {
         return new BeanPostProcessor() {
@@ -57,7 +60,12 @@ public class UnrestSdkAutoConfiguration {
                     if (persons != null)
                         return new GrpcPeopleApi(persons, decoder.getIfAvailable());
                 }
-                if (bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || bean instanceof GrpcPeopleApi || Proxy.isProxyClass(bean.getClass())
+                if (bean instanceof GroupsApiClient && !(bean instanceof GrpcGroupsApi)) {
+                    val groupClient = groups.getIfAvailable();
+                    if (groupClient != null)
+                        return new GrpcGroupsApi(groupClient, decoder.getIfAvailable());
+                }
+                if (bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || bean instanceof GrpcPeopleApi || bean instanceof GrpcGroupsApi || Proxy.isProxyClass(bean.getClass())
                         && Proxy.getInvocationHandler(bean) instanceof UnsupportedSdkClient)
                     return bean;
                 val interfaces = ClassUtils.getAllInterfacesForClassAsSet(bean.getClass()).stream()

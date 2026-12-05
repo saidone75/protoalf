@@ -260,3 +260,31 @@ message AddPropertiesRequest { reserved 2, 3; reserved "property_values"; string
 message SetTypeRequest { string node_ref = 1; string type = 2; }
 message AddAspectRequest { reserved 3, 4; reserved "property_values"; string node_ref = 1; string aspect = 2; map<string, Property> properties = 5; }
 message RemoveAspectRequest { string node_ref = 1; string aspect = 2; }
+
+// GroupService
+service GroupService {
+ rpc GetGroupsByPersonId(GroupsByPersonRequest) returns (GroupsByPersonResponse);
+}
+message GroupsByPersonRequest {
+ string person_id = 1;
+ int32 skip_count = 2;
+ optional int32 max_items = 3;
+ repeated string order_by = 4;
+ repeated string include = 5;
+ optional string where = 6;
+}
+message GroupsByPersonResponse {
+ repeated GroupInfo entries = 1;
+ bool has_more_items = 2;
+ optional int64 total_items = 3;
+ int32 skip_count = 4;
+ int32 max_items = 5;
+}
+message GroupInfo {
+ string id = 1;
+ optional string display_name = 2;
+ optional bool is_root = 3;
+ GroupStrings parent_ids = 4;
+ GroupStrings zones = 5;
+}
+message GroupStrings { repeated string values = 1; }

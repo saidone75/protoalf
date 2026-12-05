@@ -19,6 +19,7 @@
         <constructor-arg value="${protoalf.tls.private-key}"/>
         <constructor-arg value="${protoalf.allow-insecure-remote}"/>
         <property name="people" ref="people"/>
+        <property name="groups" ref="groups"/>
         <property name="uploadMemoryThreshold" value="${protoalf.upload.memory-threshold-bytes}"/>
         <property name="uploadMemoryLimit" value="${protoalf.upload.max-memory-bytes}"/>
         <property name="uploadTemporaryLimit" value="${protoalf.upload.max-temp-bytes}"/>

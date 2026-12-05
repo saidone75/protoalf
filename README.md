@@ -10,7 +10,7 @@ Work in progress.
 
 - `unrest-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
 - `unrest-client`: one Java client per repository service, sharing ticket authentication and streaming support.
-- `unrest-sdk-adapter`: Alfresco SDK 7.x adapter for node operations, ticket lifecycle and person lookup ([coverage and setup](doc/SDK-ADAPTER.md)).
+- `unrest-sdk-adapter`: Alfresco SDK 7.x adapter for node operations, ticket lifecycle, person lookup and group memberships ([coverage and setup](doc/SDK-ADAPTER.md)).
 - `unrest-mcp`: Spring AI MCP server using the gRPC client.
 - `unrest-examples`: Spring Boot examples for direct gRPC and SDK usage ([run instructions](unrest-examples/README.md)).
 
