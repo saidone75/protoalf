@@ -14,6 +14,13 @@ import java.util.Map;
 final class SdkWriteProperties {
 
 
+    /**
+     * Converts SDK property values to typed gRPC scalars or lists.
+     *
+     * @param value SDK property object
+     * @param operation SDK method key used for error mapping
+     * @return encoded properties keyed by qualified name
+     */
     static Map<String, Property> encode(Object value, String operation) {
         if (value == null)
             return Map.of();

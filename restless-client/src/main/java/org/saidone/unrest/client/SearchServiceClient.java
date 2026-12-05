@@ -96,7 +96,19 @@ public class SearchServiceClient {
         return query(query, language, skipCount, maxItems, sort, fields, false);
     }
 
-    /** Queries projected nodes and optionally returns one relevance score per entry. */
+    /**
+     * Queries projected nodes and optionally returns relevance scores in entry order.
+     * Deleted indexed hits are omitted from both lists. The total still reflects the search engine's count.
+     *
+     * @param query repository query text
+     * @param language {@code afts} or {@code cmis}; empty selects AFTS
+     * @param skipCount non-negative page offset
+     * @param maxItems page size from 1 to 1000; zero selects the server default
+     * @param sort ordered AFTS sort fields; CMIS uses {@code ORDER BY}
+     * @param fields node field mask; empty selects references only
+     * @param includeScores whether to request scores from the server
+     * @return the page, continuation and total, plus scores when available and requested
+     */
     public SearchResponse query(String query, String language, int skipCount, int maxItems, List<SortField> sort,
                                 FieldMask fields, boolean includeScores) {
         val request = SearchRequest.newBuilder().setQuery(query).setLanguage(language).setSkipCount(skipCount)

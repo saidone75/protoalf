@@ -27,11 +27,23 @@ public final class GrpcGroupService extends GroupServiceGrpc.GroupServiceImplBas
     private final GrpcServiceSupport support;
     private final Groups groups;
 
+    /**
+     * Creates the adapter for native group membership reads.
+     *
+     * @param services repository service registry for caller-scoped transactions
+     * @param groups native Alfresco groups API
+     */
     public GrpcGroupService(ServiceRegistry services, Groups groups) {
         this.support = new GrpcServiceSupport(services);
         this.groups = groups;
     }
 
+    /**
+     * Lists a caller's own memberships, or another person's memberships when allowed by Alfresco.
+     *
+     * @param request person ID or {@code -me-}, paging and optional sort and filter
+     * @param observer receives the page or a mapped repository error
+     */
     @Override public void getGroupsByPersonId(GroupsByPersonRequest request, StreamObserver<GroupsByPersonResponse> observer) {
         support.execute(observer, () -> list(request));
     }

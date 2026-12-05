@@ -44,10 +44,22 @@ public final class GrpcSearchApi implements SearchApiClient {
     private final SearchServiceClient search;
     private final ErrorDecoder decoder;
 
+    /**
+     * Creates the SDK search adapter with default Feign error mapping.
+     *
+     * @param search shared search service client
+     */
     public GrpcSearchApi(SearchServiceClient search) {
         this(search, null);
     }
 
+    /**
+     * Searches the workspace store under the client ticket's identity. Supports AFTS and CMIS, bounded pagination and selected node fields. Indexed hits whose nodes were deleted are omitted.
+     *
+     * @param request SDK search request; defaults to AFTS, offset zero and a page size of 100
+     * @return HTTP 200 with entries, continuation, total when available, and scores when selected
+     * @throws feign.FeignException for invalid input, unsupported options or mapped repository failures under the default decoder
+     */
     @Override public ResponseEntity<ResultSetPaging> search(SearchRequest request) {
         if (request == null || request.getQuery() == null || request.getQuery().getQuery() == null
                 || request.getQuery().getQuery().isBlank() || request.getQuery().getQuery().length() > 4096)

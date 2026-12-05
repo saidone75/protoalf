@@ -30,6 +30,12 @@ import java.util.function.UnaryOperator;
  */
 public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
 
+    /**
+     * Applies a repository lock and maps the resulting node in the write transaction.
+     *
+     * @param request node reference, lock type, expiration and field selection
+     * @param observer receives the locked node or the mapped repository failure
+     */
     @Override public void lockNode(LockNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
             val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
@@ -45,6 +51,12 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
         });
     }
 
+    /**
+     * Releases a lock using the authenticated caller's repository permissions.
+     *
+     * @param request node reference and field selection
+     * @param observer receives the unlocked node or the mapped repository failure
+     */
     @Override public void unlockNode(NodeActionRequest request, StreamObserver<Node> observer) {
         applyNodeAction(request, observer, ref -> {
             val locks = services.getLockService();
@@ -55,10 +67,22 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
         });
     }
 
+    /**
+     * Creates a working copy with the repository checkout service.
+     *
+     * @param request document reference and working-copy field selection
+     * @param observer receives the working copy or the mapped repository failure
+     */
     @Override public void checkoutNode(NodeActionRequest request, StreamObserver<Node> observer) {
         applyNodeAction(request, observer, ref -> services.getCheckOutCheckInService().checkout(ref));
     }
 
+    /**
+     * Cancels checkout and maps the original document.
+     *
+     * @param request working-copy reference and original-document field selection
+     * @param observer receives the original node or the mapped repository failure
+     */
     @Override public void cancelCheckoutNode(NodeActionRequest request, StreamObserver<Node> observer) {
         applyNodeAction(request, observer, ref -> services.getCheckOutCheckInService().cancelCheckout(ref));
     }

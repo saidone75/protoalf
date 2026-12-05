@@ -88,7 +88,7 @@ public class ContentServiceClient {
      * Replaces an existing document's content immediately rather than returning a local writer handle.
      *
      * @param nodeRef node reference, bare workspace ID or supported repository alias
-     * @param content document bytes and metadata; optional only on creation
+     * @param content replacement bytes and metadata; required
      * @return the resulting node snapshot
      */
     public Node getWriter(String nodeRef, Content content) {
@@ -121,12 +121,23 @@ public class ContentServiceClient {
         }
     }
 
-    /** Opens a pull-based download. Close its stream even when the response is only partially consumed. */
+    /**
+     * Opens a pull-based download. The caller must close the stream, even after a partial read.
+     *
+     * @param nodeRef node reference, bare workspace ID or supported repository alias
+     * @return metadata and the caller-owned input stream
+     */
     public Download openDownload(String nodeRef) {
         return openDownload(nodeRef, null);
     }
 
-    /** Opens a download with an optional server-side byte range. */
+    /**
+     * Opens a pull-based download and optionally requests a server-side byte range.
+     *
+     * @param nodeRef node reference, bare workspace ID or supported repository alias
+     * @param range requested range, or null for a full download
+     * @return metadata and the caller-owned input stream
+     */
     public Download openDownload(String nodeRef, DownloadRange range) {
         val builder = DownloadContentRequest.newBuilder().setNodeRef(nodeRef).setIncludeModified(true);
         if (range != null)
@@ -281,7 +292,15 @@ public class ContentServiceClient {
         return upload(ContentServiceGrpc.getUploadContentMethod(), header, data);
     }
 
-    /** Replaces an existing document through bounded streaming, without closing or replaying the source. */
+    /**
+     * Replaces stored content through bounded streaming. The caller owns the source stream.
+     *
+     * @param nodeRef target document reference
+     * @param mimetype MIME type, or empty for inference from the document name
+     * @param encoding character encoding, or empty for the repository default
+     * @param data source read once for this call
+     * @return the resulting document snapshot
+     */
     public Node replaceContent(String nodeRef, String mimetype, String encoding, InputStream data) {
         return replaceContent(nodeRef, mimetype, encoding, data, null);
     }

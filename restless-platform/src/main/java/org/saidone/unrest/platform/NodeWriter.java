@@ -100,6 +100,18 @@ final class NodeWriter {
         return create(parent, name, type, properties, aspects, content, false);
     }
 
+    /**
+     * Creates a repository node with optional conflict renaming inside the caller transaction.
+     *
+     * @param parent destination folder
+     * @param name required node name
+     * @param type qualified type, or blank for {@code cm:content}
+     * @param properties typed property values
+     * @param aspects aspects to add
+     * @param content optional initial document payload
+     * @param autoRename whether to select an available sibling name
+     * @return the created node reference
+     */
     NodeRef create(NodeRef parent, String name, String type, Map<String, Property> properties,
                    List<String> aspects, Content content, boolean autoRename) {
         val typeName = type.isBlank() ? ContentModel.TYPE_CONTENT : fileType(type);
@@ -169,6 +181,18 @@ final class NodeWriter {
         return update(ref, name, type, properties, addAspects, removeAspects, null);
     }
 
+    /**
+     * Applies metadata changes and optionally replaces the node's non-system aspects.
+     *
+     * @param ref node to update
+     * @param name new name, or empty to preserve it
+     * @param type new type, or empty to preserve it
+     * @param properties typed property changes
+     * @param addAspects aspects to add
+     * @param removeAspects aspects to remove
+     * @param replacement replacement aspect list, or null for incremental changes
+     * @return the updated node reference
+     */
     NodeRef update(NodeRef ref, String name, String type, Map<String, Property> properties,
                    List<String> addAspects, List<String> removeAspects, List<String> replacement) {
         if (replacement != null && (!addAspects.isEmpty() || !removeAspects.isEmpty()))
@@ -241,6 +265,12 @@ final class NodeWriter {
         delete(ref, false);
     }
 
+    /**
+     * Deletes a node in the caller's transaction after applying protected-folder checks.
+     *
+     * @param ref node to delete
+     * @param permanent whether to bypass archiving; requires ownership or administrator privileges
+     */
     void delete(NodeRef ref, boolean permanent) {
         if (protectedFolders().contains(ref))
             throw new IllegalArgumentException("Company Home, Shared Files and the user home folder cannot be deleted");
@@ -311,6 +341,15 @@ final class NodeWriter {
         return updateContent(ref, content.getMimetype(), content.getEncoding(), content.getData()::newInput);
     }
 
+    /**
+     * Replaces stored document bytes using a stream opened for the current transaction attempt.
+     *
+     * @param ref existing document
+     * @param mimetype MIME type, or blank for filename-based inference
+     * @param encoding content encoding, or blank for UTF-8
+     * @param source reopenable payload source
+     * @return the updated document reference
+     */
     NodeRef updateContent(NodeRef ref, String mimetype, String encoding, InputSource source) {
         val nodes = services.getNodeService();
         if (!services.getDictionaryService().isSubClass(nodes.getType(ref), ContentModel.TYPE_CONTENT))

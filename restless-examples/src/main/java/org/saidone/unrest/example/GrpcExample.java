@@ -22,6 +22,11 @@ class GrpcExample implements CommandLineRunner {
     private final FileFolderServiceClient files;
     private final SearchServiceClient search;
 
+    /**
+     * Lists Company Home children and searches for the ten most recently modified documents.
+     *
+     * @param args parsed by Spring Boot for application configuration
+     */
     @Override public void run(String... args) {
         log.info("Company Home (direct gRPC):");
         for (val node : files.list("-root-", 0, 100).getEntriesList())

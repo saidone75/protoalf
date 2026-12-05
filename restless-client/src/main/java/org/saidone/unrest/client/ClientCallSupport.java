@@ -54,10 +54,20 @@ final class ClientCallSupport {
         return service.withInterceptors(ticketHeader(ticket)).withDeadlineAfter(deadline.toMillis(), TimeUnit.MILLISECONDS);
     }
 
+    /**
+     * Gets the current repository ticket from the configured provider.
+     *
+     * @return the ticket to attach to the next call
+     */
     String ticket() {
         return tickets.ticket();
     }
 
+    /**
+     * Notifies the provider that a ticket was rejected.
+     *
+     * @param expired ticket rejected by the repository
+     */
     void invalidate(String expired) {
         tickets.invalidate(expired);
     }

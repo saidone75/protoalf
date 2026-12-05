@@ -20,6 +20,9 @@ import org.springframework.context.annotation.Configuration;
 
 import java.io.IOException;
 
+/**
+ * Supplies the managed gRPC channels, shared ticket provider, Alfresco service clients and MCP tools.
+ */
 @Configuration(proxyBeanMethods = false)
 public class AlfrescoConfiguration {
 

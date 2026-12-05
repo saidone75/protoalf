@@ -16,6 +16,12 @@ public class NodeServiceTools {
 
     private final NodeServiceClient nodes;
 
+    /**
+     * Reads a complete repository node snapshot.
+     *
+     * @param nodeRef node reference, bare ID or repository alias
+     * @return the snapshot as JSON
+     */
     @Tool(name = "alfresco_get_node", description = """
         Reads a node (document or folder) from the Alfresco repository: name, type, aspects and all properties. \
         Accepts a nodeRef, a node id or an alias (-root-, -my-, -shared-).""")
@@ -27,6 +33,15 @@ public class NodeServiceTools {
         }
     }
 
+    /**
+     * Applies supplied metadata changes in one repository call.
+     *
+     * @param nodeRef node reference, bare ID or repository alias
+     * @param name replacement name, or null to preserve it
+     * @param type replacement qualified type, or null to preserve it
+     * @param properties typed properties to merge
+     * @return the updated snapshot as JSON
+     */
     @Tool(name = "alfresco_update_node", description = """
         Renames a node, changes its type and/or updates its metadata, then returns it. Only the given \
         properties change; properties of aspects (e.g. cm:title) add the aspect automatically. \
@@ -38,6 +53,12 @@ public class NodeServiceTools {
         return run(() -> nodes.updateNode(nodeRef, text(name), text(type), map(properties)));
     }
 
+    /**
+     * Moves a live node to the trashcan or permanently deletes an archived node.
+     *
+     * @param nodeRef node reference, bare ID or repository alias
+     * @return a deletion confirmation
+     */
     @Tool(name = "alfresco_delete_node", description = """
         Deletes a document or folder (with all its content) by moving it to the Alfresco trashcan, \
         from where an administrator can restore it. A node already in the trashcan (archive://) is \

@@ -210,6 +210,12 @@ public class NodeServiceClient {
         deleteNodeOnce(nodeRef, false);
     }
 
+    /**
+     * Sends one deletion request. A rejected ticket is discarded for subsequent calls.
+     *
+     * @param nodeRef node reference, bare workspace ID or supported alias
+     * @param permanent whether to request permanent deletion instead of archiving a live node
+     */
     public void deleteNodeOnce(String nodeRef, boolean permanent) {
         support.callOnce(stub, s -> s.deleteNode(DeleteNodeRequest.newBuilder()
                 .setNodeRef(nodeRef).setPermanent(permanent).build()));
@@ -219,18 +225,42 @@ public class NodeServiceClient {
         return NodeRefRequest.newBuilder().setNodeRef(nodeRef).build();
     }
 
+    /**
+     * Acquires a repository lock without replaying the mutation on authentication failure.
+     *
+     * @param request target node, lock options and response field mask
+     * @return the locked node with selected fields
+     */
     public Node lockNode(LockNodeRequest request) {
         return support.callOnce(stub, service -> service.lockNode(request));
     }
 
+    /**
+     * Releases a repository lock without replaying the mutation on authentication failure.
+     *
+     * @param request target node and response field mask
+     * @return the unlocked node with selected fields
+     */
     public Node unlockNode(NodeActionRequest request) {
         return support.callOnce(stub, service -> service.unlockNode(request));
     }
 
+    /**
+     * Checks out a document without replaying the mutation on authentication failure.
+     *
+     * @param request document reference and response field mask
+     * @return the resulting working copy
+     */
     public Node checkoutNode(NodeActionRequest request) {
         return support.callOnce(stub, service -> service.checkoutNode(request));
     }
 
+    /**
+     * Cancels checkout without replaying the mutation on authentication failure.
+     *
+     * @param request working-copy reference and response field mask
+     * @return the original document
+     */
     public Node cancelCheckoutNode(NodeActionRequest request) {
         return support.callOnce(stub, service -> service.cancelCheckoutNode(request));
     }

@@ -21,6 +21,15 @@ public class SearchServiceTools {
     private final SearchServiceClient search;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
+    /**
+     * Searches the workspace store under the MCP client's identity. Results reflect the current search index.
+     *
+     * @param query AFTS expression
+     * @param skipCount page offset, default zero
+     * @param maxItems page size, default 25
+     * @param sort comma-separated field and direction pairs, or null for native ordering
+     * @return the JSON page with total and continuation information
+     */
     @Tool(name = "alfresco_search", description = """
         Searches the Alfresco repository with an AFTS (Alfresco Full Text Search) query and returns the \
         matching documents and folders with their metadata. Examples: \

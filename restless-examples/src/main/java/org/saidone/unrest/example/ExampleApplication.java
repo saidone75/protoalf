@@ -8,6 +8,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication(exclude = AlfrescoRestApiAutoConfiguration.class)
 public class ExampleApplication {
 
+    /**
+     * Runs the chosen read-only example and closes its Spring context when it returns.
+     *
+     * @param args Spring Boot command-line options
+     */
     public static void main(String[] args) {
         SpringApplication.run(ExampleApplication.class, args).close();
     }

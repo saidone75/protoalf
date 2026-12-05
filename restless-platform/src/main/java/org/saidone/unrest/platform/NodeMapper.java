@@ -102,6 +102,13 @@ final class NodeMapper {
             return map(file, null);
         }
 
+        /**
+         * Maps a listing entry using fetched file metadata and per-page permission checks.
+         *
+         * @param file repository listing entry
+         * @param folder folder whose children are being listed
+         * @return the projected snapshot
+         */
         Node map(FileInfo file, NodeRef folder) {
             val ref = file.getNodeRef();
             val properties = fields.properties() || fields.name() || fields.metadata() ? file.getProperties() : Map.<QName, Serializable>of();

@@ -26,11 +26,23 @@ public final class GrpcPersonService extends PersonServiceGrpc.PersonServiceImpl
     private final GrpcServiceSupport support;
     private final People people;
 
+    /**
+     * Creates the adapter for native person profiles and capabilities.
+     *
+     * @param services repository service registry for caller-scoped transactions
+     * @param people native Alfresco person API
+     */
     public GrpcPersonService(ServiceRegistry services, People people) {
         this.support = new GrpcServiceSupport(services);
         this.people = people;
     }
 
+    /**
+     * Resolves a person as the authenticated caller in a read-only transaction.
+     *
+     * @param request person ID or {@code -me-}
+     * @param observer receives the profile or a mapped error, including {@code NOT_FOUND} for an unknown person
+     */
     @Override public void getPerson(GetPersonRequest request, StreamObserver<PersonInfo> observer) {
         support.execute(observer, () -> getPerson(request.getPersonId()));
     }
