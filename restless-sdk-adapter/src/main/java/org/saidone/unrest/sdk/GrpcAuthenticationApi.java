@@ -23,10 +23,22 @@ public final class GrpcAuthenticationApi implements AuthenticationApiClient {
     private final TicketProvider tickets;
     private final ErrorDecoder decoder;
 
+    /**
+     * Creates the ticket adapter with default Feign error mapping.
+     *
+     * @param authentication shared gRPC authentication client
+     * @param tickets current caller ticket provider; may be null when only creating tickets
+     */
     public GrpcAuthenticationApi(AuthenticationServiceClient authentication, TicketProvider tickets) {
         this(authentication, tickets, null);
     }
 
+    /**
+     * Exchanges the supplied credentials for a repository ticket. Other clients keep their own ticket providers.
+     *
+     * @param credentials Alfresco username and password
+     * @return HTTP 201 with the username and ticket identifier
+     */
     @Override public ResponseEntity<TicketEntry> createTicket(TicketBody credentials) {
         val operation = "AuthenticationApi#createTicket";
         if (credentials == null || blank(credentials.getUserId()) || blank(credentials.getPassword()))
@@ -40,6 +52,11 @@ public final class GrpcAuthenticationApi implements AuthenticationApiClient {
         }
     }
 
+    /**
+     * Validates the ticket supplied by the caller's provider, without renewing it.
+     *
+     * @return HTTP 200 and the validated ticket identifier
+     */
     @Override public ResponseEntity<ValidTicketEntry> validateTicket() {
         val operation = "AuthenticationApi#validateTicket";
         try {
@@ -50,6 +67,11 @@ public final class GrpcAuthenticationApi implements AuthenticationApiClient {
         }
     }
 
+    /**
+     * Revokes the caller's ticket in Alfresco and notifies the provider to discard that value.
+     *
+     * @return HTTP 204 after revocation
+     */
     @Override public ResponseEntity<Void> deleteTicket() {
         val operation = "AuthenticationApi#deleteTicket";
         try {

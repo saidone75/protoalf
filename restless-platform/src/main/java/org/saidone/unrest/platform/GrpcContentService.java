@@ -185,6 +185,18 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
     }
 
     /**
+     * Replaces the content of an existing document with a client-streaming upload.
+     * The first message identifies the document in {@code header.parent_ref}. Data frames follow the header.
+     * The staged bytes can be reopened if Alfresco retries the write transaction.
+     *
+     * @param observer receives the projected document after commit or a terminal error
+     * @return the request observer that accepts the header and payload frames
+     */
+    @Override public StreamObserver<UploadContentRequest> replaceContent(StreamObserver<Node> observer) {
+        return upload(observer, MAX_UPLOAD_BYTES, true);
+    }
+
+    /**
      * Creates an upload receiver with an explicit byte limit, allowing boundary cases to be tested without
      * large files.
      *
@@ -192,11 +204,6 @@ public final class GrpcContentService extends ContentServiceGrpc.ContentServiceI
      * @param maxBytes maximum total bytes accepted after the header
      * @return the upload receiver, or an inert observer after reporting missing authentication
      */
-    /** Streams replacement bytes for an existing document, identified by header.parent_ref. */
-    @Override public StreamObserver<UploadContentRequest> replaceContent(StreamObserver<Node> observer) {
-        return upload(observer, MAX_UPLOAD_BYTES, true);
-    }
-
     StreamObserver<UploadContentRequest> upload(StreamObserver<Node> observer, long maxBytes) {
         return upload(observer, maxBytes, false);
     }

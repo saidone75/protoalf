@@ -32,9 +32,10 @@ import java.lang.reflect.Proxy;
 /**
  * Opt-in replacement of SDK API clients, preserving bean names, qualifiers and primary metadata.
  *
- * <p>Provide shared NodeServiceClient and FileFolderServiceClient beans and set unrest.sdk.enabled=true.
- * The original Feign targets are never called. Other SDK API clients return explicit Feign 501 responses.
- * Authentication is supplied by the shared gRPC clients, not copied from Feign interceptors.
+ * <p>Set {@code unrest.sdk.enabled=true} and supply the shared gRPC clients for the SDK APIs in use.
+* Node and ticket adapters require their corresponding clients. Person, group and search adapters are
+* installed when their matching clients are available. Unsupported operations and SDK clients return
+* Feign 501 errors. Repository calls use the identity supplied by the shared gRPC clients.
  */
 @AutoConfiguration(afterName = "org.alfresco.rest.sdk.config.AlfrescoRestApiAutoConfiguration")
 @ConditionalOnClass(NodesApiClient.class)

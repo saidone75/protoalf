@@ -21,6 +21,11 @@ class SdkExample implements CommandLineRunner {
 
     private final SdkExampleProperties settings;
 
+    /**
+     * Reads a node and its children through the SDK interfaces backed by gRPC.
+     *
+     * @param args parsed by Spring Boot for application configuration
+     */
     @Override public void run(String... args) {
         val fields = List.of("id", "name");
         val node = nodes.getNode(settings.nodeRef(), null, null, fields).getBody().getEntry();

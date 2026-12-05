@@ -17,6 +17,14 @@ public class FileFolderServiceTools {
 
     private final FileFolderServiceClient files;
 
+    /**
+     * Lists readable children in name order.
+     *
+     * @param nodeRef folder reference, bare ID or repository alias
+     * @param skipCount page offset, default zero
+     * @param maxItems page size, default 100
+     * @return the JSON page with continuation information
+     */
     @Tool(name = "alfresco_list_children", description = """
         Lists the files and folders contained in an Alfresco folder, sorted by name, with paging. \
         Start from -root- (Company Home), -my- (user home) or -shared- (Shared Files). \
@@ -30,6 +38,14 @@ public class FileFolderServiceTools {
         }
     }
 
+    /**
+     * Creates a folder below the supplied parent.
+     *
+     * @param parentRef destination folder reference, bare ID or alias
+     * @param name name of the new folder
+     * @param properties optional typed properties
+     * @return the created folder as JSON
+     */
     @Tool(name = "alfresco_create_folder", description = """
         Creates a folder in Alfresco and returns it. Fails with ALREADY_EXISTS if the parent \
         already contains a node with the same name.""")
@@ -37,6 +53,17 @@ public class FileFolderServiceTools {
         return run(() -> files.create(parentRef, text(name), "cm:folder", map(properties), null));
     }
 
+    /**
+     * Creates a document with optional text or binary content.
+     *
+     * @param parentRef destination folder reference, bare ID or alias
+     * @param name name of the new document
+     * @param content optional UTF-8 text
+     * @param contentBase64 optional base64 bytes, exclusive with text
+     * @param mimetype explicit MIME type, or null to infer it from the name
+     * @param properties optional typed properties
+     * @return the created document as JSON
+     */
     @Tool(name = "alfresco_create_document", description = """
         Creates a document in an Alfresco folder and returns it. Pass text content in 'content', \
         or binary content base64-encoded in 'contentBase64' (not both). The mimetype is guessed from \
@@ -46,11 +73,27 @@ public class FileFolderServiceTools {
         return run(() -> files.create(parentRef, text(name), "cm:content", map(properties), body));
     }
 
+    /**
+     * Moves a node into a destination folder.
+     *
+     * @param nodeRef source node
+     * @param targetParentRef destination folder
+     * @param name optional replacement name
+     * @return the moved node as JSON
+     */
     @Tool(name = "alfresco_move_node", description = "Moves a document or folder into another folder, optionally renaming it, and returns it.")
     public String moveNode(@ToolParam(description = NODE_PARAM) String nodeRef, @ToolParam(description = TARGET_PARAM) String targetParentRef, @ToolParam(description = "New name, omit to keep the current one", required = false) String name) {
         return run(() -> files.move(nodeRef, targetParentRef, text(name)));
     }
 
+    /**
+     * Copies a node into a destination folder.
+     *
+     * @param nodeRef source node
+     * @param targetParentRef destination folder
+     * @param name optional name for the copy
+     * @return the copied node as JSON
+     */
     @Tool(name = "alfresco_copy_node", description = """
         Copies a document or folder (with all its content) into a folder, optionally with a new name, \
         and returns the copy.""")

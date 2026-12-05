@@ -39,10 +39,28 @@ final class NodeReadMetadata {
     private Set<NodeRef> favorites;
     private Set<NodeRef> protectedFolders;
 
+    /**
+     * Builds the default REST-compatible metadata from repository properties.
+     *
+     * @param ref node being described
+     * @param type repository node type
+     * @param properties repository property values
+     * @return the mapped metadata
+     */
     NodeMetadata map(NodeRef ref, QName type, Map<QName, Serializable> properties) {
         return map(ref, type, properties, true, Set.of());
     }
 
+    /**
+     * Builds the requested base and optional REST metadata under the caller's repository permissions.
+     *
+     * @param ref node being described
+     * @param type repository node type
+     * @param properties repository property values
+     * @param basic whether to include base metadata
+     * @param options selected optional metadata paths
+     * @return the projected metadata
+     */
     NodeMetadata map(NodeRef ref, QName type, Map<QName, Serializable> properties, boolean basic, Set<String> options) {
         val metadata = basic ? basicMetadata(ref, type, properties) : NodeMetadata.newBuilder();
         if (options.contains("metadata.is_link"))

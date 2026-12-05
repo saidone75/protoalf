@@ -22,19 +22,105 @@ import java.util.function.Function;
 public final class Properties {
 
 
+    /**
+     * Creates a text scalar.
+     *
+     * @param value text to store
+     * @return a single-valued property
+     */
     public static Property text(String value) { return scalar(string(value)); }
+    /**
+     * Creates a list of text values in input order.
+     *
+     * @param values text values; an empty list clears the property
+     * @return a multi-valued property
+     */
     public static Property texts(String... values) { return list(values, Properties::string); }
+    /**
+     * Creates a signed 64-bit integer scalar.
+     *
+     * @param value integral value
+     * @return a single-valued property
+     */
     public static Property integer(long value) { return scalar(integral(value)); }
+    /**
+     * Creates a list of signed 64-bit integers in input order.
+     *
+     * @param values integral values; an empty list clears the property
+     * @return a multi-valued property
+     */
     public static Property integers(long... values) { return list(Arrays.stream(values).boxed().toArray(Long[]::new), Properties::integral); }
+    /**
+     * Creates a floating-point scalar.
+     *
+     * @param value finite floating-point value
+     * @return a single-valued property
+     * @throws IllegalArgumentException if the value is NaN or infinite
+     */
     public static Property decimal(double value) { return scalar(floating(value)); }
+    /**
+     * Creates a list of finite floating-point values in input order.
+     *
+     * @param values floating-point values; an empty list clears the property
+     * @return a multi-valued property
+     * @throws IllegalArgumentException if any value is NaN or infinite
+     */
     public static Property decimals(double... values) { return list(Arrays.stream(values).boxed().toArray(Double[]::new), Properties::floating); }
+    /**
+     * Creates a boolean scalar.
+     *
+     * @param value boolean value
+     * @return a single-valued property
+     */
     public static Property bool(boolean value) { return scalar(booleanValue(value)); }
+    /**
+     * Creates a list of boolean values in input order.
+     *
+     * @param values non-null boolean values; an empty list clears the property
+     * @return a multi-valued property
+     */
     public static Property booleans(Boolean... values) { return list(values, Properties::booleanValue); }
+    /**
+     * Creates a timestamp scalar at millisecond precision.
+     *
+     * @param value instant to encode as Unix epoch milliseconds
+     * @return a single-valued property
+     */
     public static Property timestamp(Instant value) { return scalar(instant(value)); }
+    /**
+     * Creates a list of timestamps at millisecond precision.
+     *
+     * @param values instants in input order; an empty list clears the property
+     * @return a multi-valued property
+     */
     public static Property timestamps(Instant... values) { return list(values, Properties::instant); }
+    /**
+     * Creates a node reference scalar for dictionary validation by the repository.
+     *
+     * @param value Alfresco node reference
+     * @return a single-valued property
+     */
     public static Property nodeRef(String value) { return scalar(reference(value)); }
+    /**
+     * Creates a list of node references in input order.
+     *
+     * @param values Alfresco node references; an empty list clears the property
+     * @return a multi-valued property
+     */
     public static Property nodeRefs(String... values) { return list(values, Properties::reference); }
+    /**
+     * Creates a qualified-name scalar.
+     *
+     * @param value name in prefixed or expanded QName form
+     * @return a single-valued property
+     */
     public static Property qname(String value) { return scalar(qualifiedName(value)); }
+    /**
+     * Creates a list of qualified names in input order.
+     *
+     * @param values prefixed or expanded names; an empty list clears the property
+     * @return a multi-valued property
+     */
     public static Property qnames(String... values) { return list(values, Properties::qualifiedName); }
 
     /** Explicit null for a single-valued property; list properties use an empty list instead. */

@@ -84,6 +84,7 @@ public final class GrpcSearchService extends SearchServiceGrpc.SearchServiceImpl
      * exist are omitted without recomputing the search engine's total count.
      * An absent fields mask selects name, type and properties; a single * returns complete nodes. An empty mask selects references
      * only. Selection skips omitted metadata reads without changing the secured query or result ordering.
+     * Request scores explicitly to receive one score for each returned entry, in the same order.
      *
      * @param request query text, language, pagination, optional ordered AFTS sort fields and Node field mask
      * @param observer receives one result page with matching node snapshots, total count and continuation flag,

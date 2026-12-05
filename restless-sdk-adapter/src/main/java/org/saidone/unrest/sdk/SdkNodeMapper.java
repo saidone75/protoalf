@@ -21,6 +21,17 @@ import java.util.Map;
 final class SdkNodeMapper {
     private static final DateTimeFormatter PROPERTY_DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSZ").withZone(ZoneOffset.UTC);
 
+    /**
+     * Populates the SDK DTO with the selected metadata and properties from a repository snapshot.
+     *
+     * @param <T> SDK node DTO type
+     * @param target DTO to populate
+     * @param node gRPC node snapshot
+     * @param selection resolved fields and includes
+     * @param single whether this is a single-node representation
+     * @param operation SDK method key used for error mapping
+     * @return the populated target
+     */
     static <T extends Node> T map(T target, org.saidone.unrest.api.Node node, SdkNodeSelection selection, boolean single, String operation) {
         if (selection.selected("id")) target.setId(id(node.getNodeRef()));
         if (selection.selected("name")) target.setName(node.getName());

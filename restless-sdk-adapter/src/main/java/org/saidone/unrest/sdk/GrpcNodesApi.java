@@ -71,7 +71,15 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         this(nodes, files, null);
     }
 
-    /** SDK node read with default properties/aspects or explicit projection. */
+    /**
+     * Reads a node with default properties and aspects, or a requested projection.
+     *
+     * @param nodeId node ID or repository alias
+     * @param include optional metadata to expand
+     * @param relativePath optional path below the supplied node
+     * @param fields optional response field selection
+     * @return the node entry with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> getNode(String nodeId, List<String> include, String relativePath, List<String> fields) {
         val operation = "NodesApi#getNode";
         validateId(nodeId, operation);
@@ -87,7 +95,20 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         }
     }
 
-    /** SDK child page with basic metadata by default; properties/aspects are optional includes. */
+    /**
+     * Lists readable children with basic metadata and optional property or aspect expansion.
+     *
+     * @param nodeId folder ID or repository alias
+     * @param skipCount page offset, default zero
+     * @param maxItems page size, default 100
+     * @param orderBy optional ascending or descending name order
+     * @param where optional supported file or folder predicate
+     * @param include optional metadata to expand
+     * @param relativePath optional path below the supplied folder
+     * @param includeSource whether to include the resolved folder
+     * @param fields optional response field selection
+     * @return the child page with continuation and total metadata
+     */
     @Override public ResponseEntity<NodeChildAssociationPaging> listNodeChildren(String nodeId, Integer skipCount,
             Integer maxItems, List<String> orderBy, String where, List<String> include, String relativePath,
             Boolean includeSource, List<String> fields) {
@@ -127,7 +148,13 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         }
     }
 
-    /** Deletes a node through the repository service. */
+    /**
+     * Requests deletion once under the configured caller identity.
+     *
+     * @param nodeId node ID or repository alias
+     * @param permanent whether to bypass archiving a live node
+     * @return HTTP 204 after deletion
+     */
     @Override public ResponseEntity<Void> deleteNode(String nodeId, Boolean permanent) {
         val operation = "NodesApi#deleteNode";
         validateId(nodeId, operation);
@@ -139,6 +166,18 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         }
     }
 
+    /**
+     * Creates a file or folder and returns its projected representation with HTTP 201. Versioning, association and permission options yield 501.
+     *
+     * @param parentId target folder ID or repository alias
+     * @param body node name, type, properties and aspects
+     * @param autoRename whether to choose an available name on conflict
+     * @param majorVersion unsupported when true
+     * @param versioningEnabled reserved for versioning support; pass null
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the created node
+     */
     @Override public ResponseEntity<NodeEntry> createNode(String parentId, NodeBodyCreate body, Boolean autoRename,
             Boolean majorVersion, Boolean versioningEnabled, List<String> include, List<String> fields) {
         val operation = "NodesApi#createNode";
@@ -158,6 +197,15 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         return mutation(() -> SdkNodeMapper.map(new Node(), files.createProjected(request.build()), selected, true, operation), operation, 201);
     }
 
+    /**
+     * Updates the name, type, properties or complete aspect list. A request without changes reads the current node.
+     *
+     * @param nodeId node ID or repository alias
+     * @param body changes to apply; permission changes are unsupported
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the resulting node with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> updateNode(String nodeId, NodeBodyUpdate body, List<String> include, List<String> fields) {
         val operation = "NodesApi#updateNode";
         validateId(nodeId, operation);
@@ -181,6 +229,15 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         return mutation(() -> SdkNodeMapper.map(new Node(), nodes.updateNodeProjected(request.build()), selected, true, operation), operation, 200);
     }
 
+    /**
+     * Copies a node to another folder and returns the projected copy with HTTP 201.
+     *
+     * @param nodeId source node ID or repository alias
+     * @param body destination folder and optional copy name
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the copied node
+     */
     @Override public ResponseEntity<NodeEntry> copyNode(String nodeId, NodeBodyCopy body, List<String> include, List<String> fields) {
         val operation = "NodesApi#copyNode";
         validateId(nodeId, operation);
@@ -194,6 +251,15 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         return mutation(() -> SdkNodeMapper.map(new Node(), files.copyProjected(request.build()), selected, true, operation), operation, 201);
     }
 
+    /**
+     * Moves a node and optionally renames it in the same mutation.
+     *
+     * @param nodeId source node ID or repository alias
+     * @param body destination folder and optional new name
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the moved node with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> moveNode(String nodeId, NodeBodyMove body, List<String> include, List<String> fields) {
         val operation = "NodesApi#moveNode";
         validateId(nodeId, operation);
@@ -207,6 +273,15 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         return mutation(() -> SdkNodeMapper.map(new Node(), files.moveProjected(request.build()), selected, true, operation), operation, 200);
     }
 
+    /**
+     * Acquires a repository lock with the requested type, lifetime and expiration.
+     *
+     * @param nodeId node to lock
+     * @param body lock options
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the resulting node with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> lockNode(String nodeId, NodeBodyLock body, List<String> include, List<String> fields) {
         val operation = "NodesApi#lockNode";
         validateId(nodeId, operation);
@@ -221,14 +296,38 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         return mutation(() -> SdkNodeMapper.map(new Node(), nodes.lockNode(request.build()), selection, true, operation), operation, 200);
     }
 
+    /**
+     * Releases the repository lock if the caller is allowed to unlock it.
+     *
+     * @param nodeId node to unlock
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the unlocked node with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> unlockNode(String nodeId, List<String> include, List<String> fields) {
         return nodeAction(nodeId, include, fields, "NodesApi#unlockNode", nodes::unlockNode);
     }
 
+    /**
+     * Checks out a document through Alfresco's repository checkout service.
+     *
+     * @param nodeId document to check out
+     * @param include optional working-copy metadata
+     * @param fields response field selection
+     * @return the working copy with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> checkoutNode(String nodeId, List<String> include, List<String> fields) {
         return nodeAction(nodeId, include, fields, "NodesApi#checkoutNode", nodes::checkoutNode);
     }
 
+    /**
+     * Cancels a checkout without checking in working-copy changes.
+     *
+     * @param nodeId working-copy ID
+     * @param include optional response metadata
+     * @param fields response field selection
+     * @return the original document with HTTP 200
+     */
     @Override public ResponseEntity<NodeEntry> cancelCheckoutNode(String nodeId, List<String> include, List<String> fields) {
         return nodeAction(nodeId, include, fields, "NodesApi#cancelCheckoutNode", nodes::cancelCheckoutNode);
     }

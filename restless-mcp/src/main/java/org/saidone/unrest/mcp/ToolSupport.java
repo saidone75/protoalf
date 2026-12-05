@@ -84,6 +84,12 @@ final class ToolSupport {
         return message.findFieldByNumber(number);
     }
 
+    /**
+     * Executes an MCP tool call and serializes the protobuf response.
+     *
+     * @param call repository operation
+     * @return the response as JSON
+     */
     static String run(Supplier<? extends MessageOrBuilder> call) {
         try {
             return json(call.get());
@@ -92,10 +98,22 @@ final class ToolSupport {
         }
     }
 
+    /**
+     * Supplies the empty protobuf string for an omitted optional value.
+     *
+     * @param value optional MCP string
+     * @return the supplied value or the empty string
+     */
     static String text(String value) {
         return value == null ? "" : value;
     }
 
+    /**
+     * Converts optional MCP property inputs to the gRPC property representation.
+     *
+     * @param value property inputs keyed by qualified name
+     * @return typed properties for the repository operation
+     */
     static Map<String, Property> map(Map<String, PropertyInput> value) {
         if (value == null) return Map.of();
         val result = new HashMap<String, Property>();
@@ -106,6 +124,12 @@ final class ToolSupport {
         return result;
     }
 
+    /**
+     * Serializes a protobuf tool result using protobuf JSON field names.
+     *
+     * @param message tool result
+     * @return the JSON response
+     */
     static String json(MessageOrBuilder message) {
         try {
             return JSON.print(message);
@@ -114,6 +138,12 @@ final class ToolSupport {
         }
     }
 
+    /**
+     * Translates a gRPC failure to the MCP tool error representation.
+     *
+     * @param e failure from the service
+     * @return tool error for the MCP caller
+     */
     static AlfrescoToolException error(StatusRuntimeException e) {
         val description = e.getStatus().getDescription();
         val message = description == null ? "Alfresco error %s".formatted(e.getStatus().getCode()) : "Alfresco error %s: %s".formatted(e.getStatus().getCode(), description);

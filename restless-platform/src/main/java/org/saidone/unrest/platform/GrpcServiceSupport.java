@@ -94,6 +94,12 @@ final class GrpcServiceSupport {
         }
     }
 
+    /**
+     * Resolves a node reference, bare workspace ID or supported repository alias.
+     *
+     * @param value caller-supplied node identifier
+     * @return resolved repository reference
+     */
     NodeRef ref(String value) {
         if (value == null || value.isBlank())
             throw new IllegalArgumentException(USAGE);

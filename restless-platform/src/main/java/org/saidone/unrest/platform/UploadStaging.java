@@ -26,10 +26,22 @@ final class UploadStaging implements AutoCloseable {
     private long memoryBytes, temporaryBytes;
     private boolean closed;
 
+    /**
+     * Uses the default staging threshold and shared memory, disk and admission limits.
+     */
     UploadStaging() {
         this(1048576, 16777216, 8589934592L, 8, "");
     }
 
+    /**
+     * Configures shared budgets for in-flight uploads.
+     *
+     * @param threshold per-upload payload bytes retained before spilling
+     * @param memoryLimit aggregate retained payload bytes
+     * @param temporaryLimit aggregate bytes reserved for temporary files
+     * @param concurrency maximum active uploads
+     * @param directory staging directory, or blank for the JVM temporary directory
+     */
     UploadStaging(long threshold, long memoryLimit, long temporaryLimit, int concurrency, String directory) {
         if (threshold < 0 || memoryLimit < 0 || temporaryLimit < 1 || concurrency < 1)
             throw new IllegalArgumentException("Upload limits must be non-negative, with positive temporary capacity and concurrency");
@@ -40,6 +52,12 @@ final class UploadStaging implements AutoCloseable {
         this.directory = directory.isBlank() ? null : Path.of(directory);
     }
 
+    /**
+     * Reserves an active upload slot.
+     *
+     * @return a writable stage owned by the caller
+     * @throws io.grpc.StatusRuntimeException if staging is closed or all slots are occupied
+     */
     synchronized Stage create() {
         if (closed)
             throw Status.UNAVAILABLE.withDescription("Upload service is stopping").asRuntimeException();
@@ -67,6 +85,9 @@ final class UploadStaging implements AutoCloseable {
         memoryBytes -= bytes;
     }
 
+    /**
+     * Stops admitting new uploads and disposes the stages still owned by this manager.
+     */
     @Override public void close() {
         List<Stage> stages;
         synchronized (this) {
@@ -86,6 +107,12 @@ final class UploadStaging implements AutoCloseable {
         private long size, reservedMemory, reservedTemporary;
         private boolean sealed, disposed;
 
+        /**
+         * Appends a chunk, switching to disk when the in-memory thresholds are reached.
+         *
+         * @param data immutable payload chunk
+         * @throws IOException if the stage is no longer writable or spooling fails
+         */
         synchronized void write(ByteString data) throws IOException {
             if (disposed || sealed)
                 throw new IOException("Upload staging is not writable");
@@ -133,12 +160,21 @@ final class UploadStaging implements AutoCloseable {
             sealed = true;
         }
 
+        /**
+         * Opens a fresh input stream from the sealed stage for one repository transaction attempt.
+         *
+         * @return a stream the caller must close
+         * @throws IOException if the stage is unavailable or the input cannot be opened
+         */
         @Override public synchronized InputStream open() throws IOException {
             if (!sealed || disposed)
                 throw new IOException("Upload staging must be sealed and open");
             return file == null ? content.newInput() : Files.newInputStream(file);
         }
 
+        /**
+         * Releases the stage and its reserved resources. Repeated calls leave it disposed.
+         */
         @Override public synchronized void close() {
             if (disposed)
                 return;

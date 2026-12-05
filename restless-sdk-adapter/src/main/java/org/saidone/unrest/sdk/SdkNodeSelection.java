@@ -42,6 +42,11 @@ final class SdkNodeSelection {
         this.fields = Set.copyOf(selected);
     }
 
+    /**
+     * Builds the wire field mask for the selected SDK metadata.
+     *
+     * @return requested node fields; an empty mask requests identity only
+     */
     FieldMask mask() {
         val mask = FieldMask.newBuilder();
         if (fields.contains("name")) mask.addPaths("name");
@@ -64,6 +69,13 @@ final class SdkNodeSelection {
     boolean selected(String field) { return fields.contains(field); }
     boolean includeProperty(String name, boolean single) { return single || includes.contains("properties") || includes.contains(name); }
 
+    /**
+     * Normalizes repeated and comma-separated field or include arguments.
+     *
+     * @param values SDK list argument, or null
+     * @param operation SDK method key used when rejecting invalid input
+     * @return distinct, non-blank tokens in input order
+     */
     static Set<String> tokens(List<String> values, String operation) {
         val result = new LinkedHashSet<String>();
         if (values != null) for (val item : values) {

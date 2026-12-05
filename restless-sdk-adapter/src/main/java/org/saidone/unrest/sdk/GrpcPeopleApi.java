@@ -30,10 +30,22 @@ public final class GrpcPeopleApi implements PeopleApiClient {
     private final PersonServiceClient people;
     private final ErrorDecoder decoder;
 
+    /**
+     * Creates the SDK adapter with default Feign error mapping.
+     *
+     * @param people shared client supplying the repository caller's ticket
+     */
     public GrpcPeopleApi(PersonServiceClient people) {
         this(people, null);
     }
 
+    /**
+     * Reads the native person profile and capabilities under the client ticket's identity.
+     *
+     * @param personId person ID or {@code -me-} for the current caller
+     * @param fields optional flat response fields; null or empty selects the default profile
+     * @return the person entry with HTTP 200
+     */
     @Override public ResponseEntity<PersonEntry> getPerson(String personId, List<String> fields) {
         val operation = "PeopleApi#getPerson";
         if (personId == null || personId.isBlank())
@@ -135,46 +147,101 @@ public final class GrpcPeopleApi implements PeopleApiClient {
         return fields.isEmpty() || fields.contains(name);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<PersonEntry> createPerson(PersonBodyCreate body, List<String> fields) {
         throw SdkErrors.notImplemented("PeopleApi#createPerson");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Void> deauthorizeUser(String personId) {
         throw SdkErrors.notImplemented("PeopleApi#deauthorizeUser");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Void> deleteAvatarImage(String personId) {
         throw SdkErrors.notImplemented("PeopleApi#deleteAvatarImage");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Resource> getAvatarImage(String personId, Boolean attachment, OffsetDateTime ifModifiedSince, Boolean placeholder) {
         throw SdkErrors.notImplemented("PeopleApi#getAvatarImage");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<PersonPaging> listPeople(Integer skipCount, Integer maxItems, List<String> orderBy, List<String> include, List<String> fields) {
         throw SdkErrors.notImplemented("PeopleApi#listPeople");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<AuthCodeEntry> reauthorizationCode(String personId) {
         throw SdkErrors.notImplemented("PeopleApi#reauthorizationCode");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Void> reauthorizeUser(String personId, AuthKey key) {
         throw SdkErrors.notImplemented("PeopleApi#reauthorizeUser");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Void> requestPasswordReset(String personId, ClientBody body) {
         throw SdkErrors.notImplemented("PeopleApi#requestPasswordReset");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Void> resetPassword(String personId, PasswordResetBody body) {
         throw SdkErrors.notImplemented("PeopleApi#resetPassword");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<Void> updateAvatarImage(String personId, byte[] content) {
         throw SdkErrors.notImplemented("PeopleApi#updateAvatarImage");
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @throws feign.FeignException with HTTP 501 when this operation is unavailable
+     */
     @Override public ResponseEntity<PersonEntry> updatePerson(String personId, PersonBodyUpdate body, List<String> fields) {
         throw SdkErrors.notImplemented("PeopleApi#updatePerson");
     }

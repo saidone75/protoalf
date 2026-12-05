@@ -14,8 +14,8 @@ import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Client of the AuthenticationService of the gRPC module: exchanges user and password for an Alfresco ticket,
- * gRPC only, no REST. Authenticate sends no ticket header: it is the only call that needs none.
+ * Manages Alfresco repository tickets through the gRPC authentication service. Credential exchange
+ * requires no existing ticket. Validation and revocation send the supplied ticket in call metadata.
  * <p>
  * Built with credentials it is also the {@link TicketProvider} shared by the repository service clients: it logs in lazily,
  * on the first {@link #ticket()}, caches the ticket and logs in again after {@link #invalidate}. Wrong credentials
@@ -90,12 +90,21 @@ public class AuthenticationServiceClient implements TicketProvider {
         return value;
     }
 
-    /** Validates the supplied Alfresco ticket and returns its identifier. */
+    /**
+     * Validates a ticket without trying another ticket if the repository rejects it.
+     *
+     * @param ticket ticket to validate
+     * @return the validated ticket identifier
+     */
     public String validateTicket(String ticket) {
         return ticketStub(ticket).validateTicket(TicketRequest.getDefaultInstance()).getTicket();
     }
 
-    /** Revokes the supplied Alfresco ticket in the repository. */
+    /**
+     * Revokes the supplied ticket in the repository and clears the local cache if it holds that ticket.
+     *
+     * @param ticket ticket to revoke
+     */
     public void invalidateTicket(String ticket) {
         ticketStub(ticket).invalidateTicket(TicketRequest.getDefaultInstance());
         invalidate(ticket);

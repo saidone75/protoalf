@@ -14,6 +14,13 @@ public class DictionaryServiceTools {
 
     private final DictionaryServiceClient dictionary;
 
+    /**
+     * Lists deployed dictionary models, optionally with their property definitions.
+     *
+     * @param model namespace prefix or model name; null selects all models
+     * @param includeProperties whether to include definitions; requires a model filter
+     * @return matching model descriptions as JSON
+     */
     @Tool(name = "alfresco_list_models", description = """
         Lists the content models of the Alfresco data dictionary with their types and aspects \
         (name, title, parent, mandatory aspects). Use it to discover which types exist (e.g. for \

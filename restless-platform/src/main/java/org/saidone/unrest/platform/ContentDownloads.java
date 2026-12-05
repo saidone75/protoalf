@@ -38,6 +38,11 @@ final class ContentDownloads implements AutoCloseable {
     private final Set<Download> active = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
+    /**
+     * Creates the bounded executor for the download pump.
+     *
+     * @param concurrency number of download workers
+     */
     ContentDownloads(int concurrency) {
         if (concurrency < 1) throw new IllegalArgumentException("Download concurrency must be positive");
         slots = new Semaphore(concurrency);
@@ -49,10 +54,23 @@ final class ContentDownloads implements AutoCloseable {
                 });
     }
 
+    /**
+     * Starts streaming the entire content.
+     *
+     * @param content repository reader and metadata
+     * @param response receives the header and payload frames
+     */
     void start(ContentFetcher.ContentStream content, StreamObserver<DownloadContentResponse> response) {
         start(content, null, response);
     }
 
+    /**
+     * Starts streaming content with optional byte-range selection.
+     *
+     * @param content repository reader and metadata
+     * @param range optional requested range
+     * @param response receives the header and payload frames, or a mapped error
+     */
     void start(ContentFetcher.ContentStream content, DownloadRange range, StreamObserver<DownloadContentResponse> response) {
         if (closed) {
             response.onError(Status.UNAVAILABLE.withDescription("Content service is stopping").asRuntimeException());
@@ -106,6 +124,9 @@ final class ContentDownloads implements AutoCloseable {
         return result.setRangeOffset(start).setRangeLength(end - start + 1).build();
     }
 
+    /**
+     * Stops the worker executor and cancels outstanding downloads.
+     */
     @Override public void close() {
         closed = true;
         active.forEach(Download::cancel);
@@ -133,6 +154,9 @@ final class ContentDownloads implements AutoCloseable {
             this.remaining = info.hasRangeLength() ? info.getRangeLength() : -1;
         }
 
+        /**
+         * Queues the transfer pump when no worker is already processing this download.
+         */
         void schedule() {
             if (finished.get() || !observer.isReady() || !scheduled.compareAndSet(false, true)) return;
             try {
@@ -212,6 +236,9 @@ final class ContentDownloads implements AutoCloseable {
             }
         }
 
+        /**
+         * Marks the transfer complete and releases its stream and admission slot.
+         */
         void cancel() {
             if (finish()) log.debug("Download cancelled");
         }
@@ -220,6 +247,11 @@ final class ContentDownloads implements AutoCloseable {
             if (finish() && !observer.isCancelled()) observer.onCompleted();
         }
 
+        /**
+         * Terminates the transfer and reports a mapped error when the observer can still receive it.
+         *
+         * @param failure transfer or executor failure
+         */
         void fail(Throwable failure) {
             if (!finish() || observer.isCancelled()) return;
             log.warn("Content download failed", failure);

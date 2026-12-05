@@ -12,6 +12,11 @@ public record PropertyInput(
         @ToolParam(description = "true for a list, false for a scalar; must match the Alfresco dictionary") boolean multiValued,
         @ToolParam(description = "Exactly one value for a scalar, zero or more for a list; empty lists clear the property") List<Value> values) {
 
+    /**
+     * Validates cardinality and converts the input to a typed wire property.
+     *
+     * @return a scalar or list preserving the supplied value order
+     */
     Property toProto() {
         if (values == null || (!multiValued && values.size() != 1))
             throw new ToolSupport.AlfrescoToolException("A scalar requires exactly one value; a list requires an explicit values array");
@@ -35,6 +40,11 @@ public record PropertyInput(
             @ToolParam(description = "Qualified name, prefix:name or {uri}name", required = false) String qnameValue,
             @ToolParam(description = "true to clear a scalar property", required = false) Boolean nullValue) {
 
+        /**
+         * Validates the selected value kind before creating the protobuf oneof.
+         *
+         * @return the typed scalar value
+         */
         PropertyValue toProto() {
             int count = 0;
             val result = PropertyValue.newBuilder();

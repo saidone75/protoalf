@@ -27,10 +27,26 @@ final class SdkErrors {
         return error(operation, 400, "Invalid request parameters");
     }
 
+    /**
+     * Builds a 416 for an unsatisfiable download range.
+     *
+     * @param operation SDK method key
+     * @param contentRange Content-Range value when the full length is known, or null
+     * @param decoder optional error decoder
+     * @return exception for the SDK caller
+     */
     static RuntimeException rangeNotSatisfiable(String operation, String contentRange, ErrorDecoder decoder) {
         return decode(operation, response(operation, 416, "Requested byte range is not satisfiable", contentRange), decoder);
     }
 
+    /**
+     * Maps a gRPC status to a sanitized Feign response, optionally invoking the SDK's error decoder.
+     *
+     * @param operation SDK method key
+     * @param failure gRPC failure to translate
+     * @param decoder optional error decoder
+     * @return exception for the SDK caller
+     */
     static RuntimeException from(String operation, StatusRuntimeException failure, ErrorDecoder decoder) {
         val status = switch (failure.getStatus().getCode()) {
             case INVALID_ARGUMENT, OUT_OF_RANGE -> 400;

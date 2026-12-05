@@ -22,6 +22,15 @@ public class ContentServiceTools {
     static final int DEFAULT_READ_BYTES = 100_000;
     private static final JsonMapper SLICES = JsonMapper.builder().build();
 
+    /**
+     * Reads a bounded slice of extracted UTF-8 text or stored binary content.
+     *
+     * @param nodeRef document node
+     * @param binary true for stored bytes as base64, false or null for text
+     * @param offset byte offset in the selected representation, default zero
+     * @param maxBytes maximum bytes per slice, default 100,000
+     * @return a JSON slice with a continuation offset when more bytes are available
+     */
     @Tool(name = "alfresco_read_content", description = """
         Reads the content of an Alfresco document. By default returns its plain text ('text'), extracted \
         by Alfresco from PDF, Office, HTML and the other formats it can convert; with binary=true returns \
@@ -43,6 +52,15 @@ public class ContentServiceTools {
         return SLICES.writeValueAsString(new ContentSlice(nodeRef, response.getContent().getMimetype(), response.getSize(), start, hasMore, hasMore ? start + data.size() : null, raw ? null : data.toStringUtf8(), raw ? Base64.getEncoder().encodeToString(data.toByteArray()) : null));
     }
 
+    /**
+     * Replaces the content of a document.
+     *
+     * @param nodeRef document node
+     * @param content replacement UTF-8 text
+     * @param contentBase64 replacement bytes, exclusive with text
+     * @param mimetype explicit MIME type, or null to infer it from the document name
+     * @return the updated node as JSON
+     */
     @Tool(name = "alfresco_update_content", description = """
         Replaces the content of an Alfresco document with text ('content') or base64 binary \
         ('contentBase64'), then returns the document.""")

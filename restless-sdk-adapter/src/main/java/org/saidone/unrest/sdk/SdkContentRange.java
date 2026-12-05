@@ -13,6 +13,12 @@ final class SdkContentRange {
     private static final Pattern SINGLE_RANGE = Pattern.compile("bytes=([0-9]*)-([0-9]*)");
 
 
+    /**
+     * Parses one HTTP bytes range into its gRPC origin and optional inclusive end.
+     *
+     * @param header non-null HTTP Range header
+     * @return the parsed range, or an empty range for invalid or unsupported syntax
+     */
     static DownloadRange parse(String header) {
         if (header.length() > 128)
             return DownloadRange.getDefaultInstance();

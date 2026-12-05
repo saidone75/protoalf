@@ -14,6 +14,14 @@ public class NodeArchiveServiceTools {
 
     private final NodeArchiveServiceClient archive;
 
+    /**
+     * Lists archived nodes visible to the configured repository user.
+     *
+     * @param filter optional name filter
+     * @param skipCount page offset, default zero
+     * @param maxItems page size, default 100
+     * @return the JSON page with continuation information
+     */
     @Tool(name = "alfresco_list_trashcan", description = """
         Lists the deleted documents and folders in the Alfresco trashcan, most recently deleted first, \
         with paging. An administrator sees every deleted node, other users only the nodes they deleted. \
@@ -28,6 +36,12 @@ public class NodeArchiveServiceTools {
         }
     }
 
+    /**
+     * Permanently deletes one archived node under the configured user's permissions.
+     *
+     * @param nodeRef archive reference or supported archived-node ID
+     * @return a purge confirmation
+     */
     @Tool(name = "alfresco_purge_trashcan_node", description = """
         Permanently deletes one document or folder from the Alfresco trashcan: it cannot be restored \
         afterwards. Ask the user for confirmation before purging.""")
@@ -40,6 +54,11 @@ public class NodeArchiveServiceTools {
         }
     }
 
+    /**
+     * Permanently deletes the archive entries visible to the configured user.
+     *
+     * @return a confirmation with the number of purged nodes
+     */
     @Tool(name = "alfresco_empty_trashcan", description = """
         Permanently deletes every node in the Alfresco trashcan that the configured user can see (all of \
         them for an administrator): they cannot be restored afterwards. Ask the user for confirmation first.""")

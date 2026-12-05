@@ -74,6 +74,12 @@ public final class GrpcAuthenticationService extends AuthenticationServiceGrpc.A
         observer.onCompleted();
     }
 
+    /**
+     * Echoes the ticket already validated by the interceptor for this RPC.
+     *
+     * @param request empty ticket lifecycle request; the ticket is in gRPC metadata
+     * @param observer receives the validated ticket, or {@code UNAUTHENTICATED} if none was accepted
+     */
     @Override public void validateTicket(TicketRequest request, StreamObserver<LoginResponse> observer) {
         val ticket = TicketInterceptor.CURRENT_TICKET.get();
         if (ticket == null) {
@@ -84,6 +90,12 @@ public final class GrpcAuthenticationService extends AuthenticationServiceGrpc.A
         observer.onCompleted();
     }
 
+    /**
+     * Revokes the exact accepted ticket without changing other sessions for the user.
+     *
+     * @param request empty ticket lifecycle request; the ticket is in gRPC metadata
+     * @param observer completes on revocation or receives the mapped authentication error
+     */
     @Override public void invalidateTicket(TicketRequest request, StreamObserver<InvalidateTicketResponse> observer) {
         val ticket = TicketInterceptor.CURRENT_TICKET.get();
         if (ticket == null) {
