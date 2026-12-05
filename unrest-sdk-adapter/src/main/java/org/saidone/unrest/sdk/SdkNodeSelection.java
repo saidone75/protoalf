@@ -63,7 +63,7 @@ final class SdkNodeSelection {
     boolean selected(String field) { return fields.contains(field); }
     boolean includeProperty(String name, boolean single) { return single || includes.contains("properties") || includes.contains(name); }
 
-    private static Set<String> tokens(List<String> values, String operation) {
+    static Set<String> tokens(List<String> values, String operation) {
         var result = new LinkedHashSet<String>();
         if (values != null) for (String item : values) {
             if (item == null) throw SdkErrors.invalid(operation);

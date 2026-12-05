@@ -14,6 +14,51 @@ service AuthenticationService {
  rpc InvalidateTicket(TicketRequest) returns (InvalidateTicketResponse);
 }
 
+service PersonService {
+ rpc GetPerson(GetPersonRequest) returns (PersonInfo);
+}
+
+message GetPersonRequest { string person_id = 1; }
+message PersonInfo {
+ optional string id = 1;
+ optional string first_name = 2;
+ optional string last_name = 3;
+ optional string display_name = 4;
+ optional string description = 5;
+ optional string avatar_id = 6;
+ optional string email = 7;
+ optional string skype_id = 8;
+ optional string google_id = 9;
+ optional string instant_message_id = 10;
+ optional string job_title = 11;
+ optional string location = 12;
+ optional string mobile = 13;
+ optional string telephone = 14;
+ optional string user_status = 15;
+ optional int64 status_updated_at_ms = 16;
+ optional bool enabled = 17;
+ optional bool email_notifications_enabled = 18;
+ repeated string aspect_names = 19;
+ optional string properties_json = 20;
+ PersonCapabilities capabilities = 21;
+ PersonCompany company = 22;
+}
+message PersonCapabilities {
+ optional bool is_admin = 1;
+ optional bool is_guest = 2;
+ optional bool is_mutable = 3;
+}
+message PersonCompany {
+ optional string organization = 1;
+ optional string address1 = 2;
+ optional string address2 = 3;
+ optional string address3 = 4;
+ optional string postcode = 5;
+ optional string telephone = 6;
+ optional string fax = 7;
+ optional string email = 8;
+}
+
 service NodeService {
  rpc LockNode(LockNodeRequest) returns (Node);
  rpc UnlockNode(NodeActionRequest) returns (Node);
@@ -215,3 +260,31 @@ message AddPropertiesRequest { reserved 2, 3; reserved "property_values"; string
 message SetTypeRequest { string node_ref = 1; string type = 2; }
 message AddAspectRequest { reserved 3, 4; reserved "property_values"; string node_ref = 1; string aspect = 2; map<string, Property> properties = 5; }
 message RemoveAspectRequest { string node_ref = 1; string aspect = 2; }
+
+// GroupService
+service GroupService {
+ rpc GetGroupsByPersonId(GroupsByPersonRequest) returns (GroupsByPersonResponse);
+}
+message GroupsByPersonRequest {
+ string person_id = 1;
+ int32 skip_count = 2;
+ optional int32 max_items = 3;
+ repeated string order_by = 4;
+ repeated string include = 5;
+ optional string where = 6;
+}
+message GroupsByPersonResponse {
+ repeated GroupInfo entries = 1;
+ bool has_more_items = 2;
+ optional int64 total_items = 3;
+ int32 skip_count = 4;
+ int32 max_items = 5;
+}
+message GroupInfo {
+ string id = 1;
+ optional string display_name = 2;
+ optional bool is_root = 3;
+ GroupStrings parent_ids = 4;
+ GroupStrings zones = 5;
+}
+message GroupStrings { repeated string values = 1; }

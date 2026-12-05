@@ -100,15 +100,13 @@ Target: `unrest-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setup 
 
 8. **Validate SDK compatibility against live ACS and supported SDK versions.**
 
-    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
+    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Compare `PeopleApi.getPerson` for `-me-`, a named user, a missing user and the capabilities of an administrator and a regular user. Compare person group pages for self, administrator and denied callers, including inherited memberships and continuation. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
 
 ### SDK gaps used by alfresco-node-vault
 
 Prioritize these gaps within the corresponding SDK items above. Implement them through gRPC using native Alfresco Java services.
 
-1. Implement `PeopleApi.getPerson`, including the administrator capability data Vault reads.
-2. Implement `GroupsApi.listGroupMembershipsForPerson`.
-3. Implement `SearchApi.search` with the request options used by Vault.
+1. Implement `SearchApi.search` with the request options used by Vault.
 
 ## Performance optimization
 

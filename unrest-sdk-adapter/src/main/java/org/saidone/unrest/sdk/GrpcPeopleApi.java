@@ -1,0 +1,181 @@
+package org.saidone.unrest.sdk;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.codec.ErrorDecoder;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import lombok.AllArgsConstructor;
+import lombok.val;
+import org.alfresco.core.handler.PeopleApiClient;
+import org.alfresco.core.model.*;
+import org.saidone.unrest.api.PersonCompany;
+import org.saidone.unrest.api.PersonInfo;
+import org.saidone.unrest.client.PersonServiceClient;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+
+/** SDK adapter for reads of a single Alfresco person. */
+@AllArgsConstructor
+public final class GrpcPeopleApi implements PeopleApiClient {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final PersonServiceClient people;
+    private final ErrorDecoder decoder;
+
+    public GrpcPeopleApi(PersonServiceClient people) {
+        this(people, null);
+    }
+
+    @Override public ResponseEntity<PersonEntry> getPerson(String personId, List<String> fields) {
+        val operation = "PeopleApi#getPerson";
+        if (personId == null || personId.isBlank())
+            throw SdkErrors.invalid(operation);
+        val selection = SdkNodeSelection.tokens(fields, operation);
+        try {
+            val person = toPerson(people.getPerson(personId), selection);
+            return ResponseEntity.ok(new PersonEntry().entry(person));
+        } catch (StatusRuntimeException e) {
+            throw SdkErrors.from(operation, e, decoder);
+        }
+    }
+
+    private static Person toPerson(PersonInfo info, Set<String> fields) {
+        val person = new Person();
+        if (info.hasId() && selected(fields, "id"))
+            person.setId(info.getId());
+        if (info.hasFirstName() && selected(fields, "firstName"))
+            person.setFirstName(info.getFirstName());
+        if (info.hasLastName() && selected(fields, "lastName"))
+            person.setLastName(info.getLastName());
+        if (info.hasDisplayName() && selected(fields, "displayName"))
+            person.setDisplayName(info.getDisplayName());
+        if (info.hasDescription() && selected(fields, "description"))
+            person.setDescription(info.getDescription());
+        if (info.hasAvatarId() && selected(fields, "avatarId"))
+            person.setAvatarId(info.getAvatarId());
+        if (info.hasEmail() && selected(fields, "email"))
+            person.setEmail(info.getEmail());
+        if (info.hasSkypeId() && selected(fields, "skypeId"))
+            person.setSkypeId(info.getSkypeId());
+        if (info.hasGoogleId() && selected(fields, "googleId"))
+            person.setGoogleId(info.getGoogleId());
+        if (info.hasInstantMessageId() && selected(fields, "instantMessageId"))
+            person.setInstantMessageId(info.getInstantMessageId());
+        if (info.hasJobTitle() && selected(fields, "jobTitle"))
+            person.setJobTitle(info.getJobTitle());
+        if (info.hasLocation() && selected(fields, "location"))
+            person.setLocation(info.getLocation());
+        if (info.hasMobile() && selected(fields, "mobile"))
+            person.setMobile(info.getMobile());
+        if (info.hasTelephone() && selected(fields, "telephone"))
+            person.setTelephone(info.getTelephone());
+        if (info.hasUserStatus() && selected(fields, "userStatus"))
+            person.setUserStatus(info.getUserStatus());
+        if (info.hasEnabled() && selected(fields, "enabled"))
+            person.setEnabled(info.getEnabled());
+        if (info.hasEmailNotificationsEnabled() && selected(fields, "emailNotificationsEnabled"))
+            person.setEmailNotificationsEnabled(info.getEmailNotificationsEnabled());
+        if (info.hasStatusUpdatedAtMs() && selected(fields, "statusUpdatedAt"))
+            person.setStatusUpdatedAt(Instant.ofEpochMilli(info.getStatusUpdatedAtMs()).atOffset(ZoneOffset.UTC));
+        if (info.getAspectNamesCount() > 0 && selected(fields, "aspectNames"))
+            person.setAspectNames(info.getAspectNamesList());
+        if (info.hasPropertiesJson() && selected(fields, "properties")) {
+            try {
+                person.setProperties(JSON.readValue(info.getPropertiesJson(), Object.class));
+            } catch (JsonProcessingException e) {
+                throw Status.INTERNAL.withCause(e).asRuntimeException();
+            }
+        }
+        if (info.hasCompany() && selected(fields, "company"))
+            person.setCompany(toCompany(info.getCompany()));
+        if (info.hasCapabilities() && selected(fields, "capabilities")) {
+            val input = info.getCapabilities();
+            val capabilities = new Capabilities();
+            if (input.hasIsAdmin())
+                capabilities.setIsAdmin(input.getIsAdmin());
+            if (input.hasIsGuest())
+                capabilities.setIsGuest(input.getIsGuest());
+            if (input.hasIsMutable())
+                capabilities.setIsMutable(input.getIsMutable());
+            person.setCapabilities(capabilities);
+        }
+        return person;
+    }
+
+    private static Company toCompany(PersonCompany info) {
+        val company = new Company();
+        if (info.hasOrganization())
+            company.setOrganization(info.getOrganization());
+        if (info.hasAddress1())
+            company.setAddress1(info.getAddress1());
+        if (info.hasAddress2())
+            company.setAddress2(info.getAddress2());
+        if (info.hasAddress3())
+            company.setAddress3(info.getAddress3());
+        if (info.hasPostcode())
+            company.setPostcode(info.getPostcode());
+        if (info.hasTelephone())
+            company.setTelephone(info.getTelephone());
+        if (info.hasFax())
+            company.setFax(info.getFax());
+        if (info.hasEmail())
+            company.setEmail(info.getEmail());
+        return company;
+    }
+
+    private static boolean selected(Set<String> fields, String name) {
+        return fields.isEmpty() || fields.contains(name);
+    }
+
+    @Override public ResponseEntity<PersonEntry> createPerson(PersonBodyCreate body, List<String> fields) {
+        throw SdkErrors.notImplemented("PeopleApi#createPerson");
+    }
+
+    @Override public ResponseEntity<Void> deauthorizeUser(String personId) {
+        throw SdkErrors.notImplemented("PeopleApi#deauthorizeUser");
+    }
+
+    @Override public ResponseEntity<Void> deleteAvatarImage(String personId) {
+        throw SdkErrors.notImplemented("PeopleApi#deleteAvatarImage");
+    }
+
+    @Override public ResponseEntity<Resource> getAvatarImage(String personId, Boolean attachment, OffsetDateTime ifModifiedSince, Boolean placeholder) {
+        throw SdkErrors.notImplemented("PeopleApi#getAvatarImage");
+    }
+
+    @Override public ResponseEntity<PersonPaging> listPeople(Integer skipCount, Integer maxItems, List<String> orderBy, List<String> include, List<String> fields) {
+        throw SdkErrors.notImplemented("PeopleApi#listPeople");
+    }
+
+    @Override public ResponseEntity<AuthCodeEntry> reauthorizationCode(String personId) {
+        throw SdkErrors.notImplemented("PeopleApi#reauthorizationCode");
+    }
+
+    @Override public ResponseEntity<Void> reauthorizeUser(String personId, AuthKey key) {
+        throw SdkErrors.notImplemented("PeopleApi#reauthorizeUser");
+    }
+
+    @Override public ResponseEntity<Void> requestPasswordReset(String personId, ClientBody body) {
+        throw SdkErrors.notImplemented("PeopleApi#requestPasswordReset");
+    }
+
+    @Override public ResponseEntity<Void> resetPassword(String personId, PasswordResetBody body) {
+        throw SdkErrors.notImplemented("PeopleApi#resetPassword");
+    }
+
+    @Override public ResponseEntity<Void> updateAvatarImage(String personId, byte[] content) {
+        throw SdkErrors.notImplemented("PeopleApi#updateAvatarImage");
+    }
+
+    @Override public ResponseEntity<PersonEntry> updatePerson(String personId, PersonBodyUpdate body, List<String> fields) {
+        throw SdkErrors.notImplemented("PeopleApi#updatePerson");
+    }
+}

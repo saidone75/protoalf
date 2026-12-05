@@ -4,6 +4,8 @@ import io.grpc.BindableService;
 import io.grpc.MethodDescriptor;
 import lombok.val;
 import org.alfresco.repo.node.archive.NodeArchiveService;
+import org.alfresco.rest.api.Groups;
+import org.alfresco.rest.api.People;
 import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.cmr.security.AuthenticationService;
 import org.junit.jupiter.api.Test;
@@ -21,8 +23,8 @@ class GrpcServiceContractTest {
     @Test
     void serviceBoundariesAndMethodNamesFollowAlfresco() {
         val services = mock(ServiceRegistry.class);
-        val expected = Map.of("NodeService", Set.of("LockNode", "UnlockNode", "CheckoutNode", "CancelCheckoutNode", "GetProperties", "AddProperties", "GetType", "SetType", "GetAspects", "AddAspect", "RemoveAspect", "DeleteNode", "GetNode", "UpdateNode", "UpdateNodeProjected"), "FileFolderService", Set.of("List", "Create", "Move", "Copy", "CreateProjected", "MoveProjected", "CopyProjected"), "ContentService", Set.of("GetReader", "GetWriter", "DownloadContent", "UploadContent", "ReplaceContent"), "VersionService", Set.of("GetVersionHistory"), "SearchService", Set.of("Query"), "DictionaryService", Set.of("GetAllModels", "GetModel"), "NodeArchiveService", Set.of("ListArchivedNodes", "PurgeArchivedNode", "PurgeAllArchivedNodes"), "AuthenticationService", Set.of("Authenticate", "ValidateTicket", "InvalidateTicket"));
-        for (val service : List.<BindableService>of(new GrpcNodeService(services), new GrpcNodeArchiveService(services, mock(NodeArchiveService.class)),new GrpcFileFolderService(services), new GrpcContentService(services), new GrpcVersionService(services), new GrpcSearchService(services), new GrpcDictionaryService(services), new GrpcAuthenticationService(mock(AuthenticationService.class)))) {
+        val expected = Map.of("NodeService", Set.of("LockNode", "UnlockNode", "CheckoutNode", "CancelCheckoutNode", "GetProperties", "AddProperties", "GetType", "SetType", "GetAspects", "AddAspect", "RemoveAspect", "DeleteNode", "GetNode", "UpdateNode", "UpdateNodeProjected"), "FileFolderService", Set.of("List", "Create", "Move", "Copy", "CreateProjected", "MoveProjected", "CopyProjected"), "ContentService", Set.of("GetReader", "GetWriter", "DownloadContent", "UploadContent", "ReplaceContent"), "VersionService", Set.of("GetVersionHistory"), "SearchService", Set.of("Query"), "DictionaryService", Set.of("GetAllModels", "GetModel"), "NodeArchiveService", Set.of("ListArchivedNodes", "PurgeArchivedNode", "PurgeAllArchivedNodes"), "PersonService", Set.of("GetPerson"), "GroupService", Set.of("GetGroupsByPersonId"), "AuthenticationService", Set.of("Authenticate", "ValidateTicket", "InvalidateTicket"));
+        for (val service : List.<BindableService>of(new GrpcNodeService(services), new GrpcNodeArchiveService(services, mock(NodeArchiveService.class)),new GrpcFileFolderService(services), new GrpcContentService(services), new GrpcVersionService(services), new GrpcSearchService(services), new GrpcDictionaryService(services), new GrpcPersonService(services, mock(People.class)), new GrpcGroupService(services, mock(Groups.class)), new GrpcAuthenticationService(mock(AuthenticationService.class)))) {
             val descriptor = service.bindService().getServiceDescriptor();
             val name = descriptor.getName().substring("protoalf.v1.".length());
             val methods = descriptor.getMethods().stream().map(MethodDescriptor::getBareMethodName).collect(Collectors.toSet());

@@ -1,0 +1,113 @@
+package org.saidone.unrest.sdk;
+
+import feign.codec.ErrorDecoder;
+import io.grpc.StatusRuntimeException;
+import lombok.AllArgsConstructor;
+import lombok.val;
+import org.alfresco.core.handler.GroupsApiClient;
+import org.alfresco.core.model.*;
+import org.saidone.unrest.api.GroupInfo;
+import org.saidone.unrest.api.GroupsByPersonRequest;
+import org.saidone.unrest.client.GroupServiceClient;
+import org.springframework.http.ResponseEntity;
+
+import java.util.List;
+import java.util.Set;
+
+/** SDK adapter for the group memberships of a person. */
+@AllArgsConstructor
+public final class GrpcGroupsApi implements GroupsApiClient {
+
+    private final GroupServiceClient groups;
+    private final ErrorDecoder decoder;
+
+    public GrpcGroupsApi(GroupServiceClient groups) {
+        this(groups, null);
+    }
+
+    @Override public ResponseEntity<GroupPaging> listGroupMembershipsForPerson(String personId, Integer skipCount,
+            Integer maxItems, List<String> orderBy, List<String> include, String where, List<String> fields) {
+        val operation = "GroupsApi#listGroupMembershipsForPerson";
+        val skip = skipCount == null ? 0 : skipCount;
+        val max = maxItems == null ? 100 : maxItems;
+        if (personId == null || personId.isBlank() || skip < 0 || max < 1 || max > 1000)
+            throw SdkErrors.invalid(operation);
+
+        val includes = SdkNodeSelection.tokens(include, operation);
+        if (includes.contains("hasSubgroups") || includes.contains("description"))
+            throw SdkErrors.notImplemented(operation);
+        val selection = SdkNodeSelection.tokens(fields, operation);
+        if (!selection.isEmpty())
+            selection.addAll(includes);
+
+        val request = GroupsByPersonRequest.newBuilder().setPersonId(personId).setSkipCount(skip).setMaxItems(max)
+                .addAllOrderBy(SdkNodeSelection.tokens(orderBy, operation)).addAllInclude(includes);
+        if (where != null && !where.isBlank())
+            request.setWhere(where);
+
+        try {
+            val page = groups.getGroupsByPersonId(request.build());
+            val entries = page.getEntriesList().stream().map(info -> toEntry(info, selection)).toList();
+            val pagination = new Pagination().count((long) entries.size()).hasMoreItems(page.getHasMoreItems())
+                    .skipCount((long) page.getSkipCount()).maxItems((long) page.getMaxItems());
+            if (page.hasTotalItems())
+                pagination.setTotalItems(page.getTotalItems());
+            return ResponseEntity.ok(new GroupPaging()._list(new GroupPagingList().entries(entries).pagination(pagination)));
+        } catch (StatusRuntimeException e) {
+            throw SdkErrors.from(operation, e, decoder);
+        }
+    }
+
+    private static GroupEntry toEntry(GroupInfo info, Set<String> fields) {
+        val group = new Group();
+        if (selected(fields, "id"))
+            group.setId(info.getId());
+        if (info.hasDisplayName() && selected(fields, "displayName"))
+            group.setDisplayName(info.getDisplayName());
+        if (info.hasIsRoot() && selected(fields, "isRoot"))
+            group.setIsRoot(info.getIsRoot());
+        if (info.hasParentIds() && selected(fields, "parentIds"))
+            group.setParentIds(info.getParentIds().getValuesList());
+        if (info.hasZones() && selected(fields, "zones"))
+            group.setZones(info.getZones().getValuesList());
+        return new GroupEntry().entry(group);
+    }
+
+    private static boolean selected(Set<String> fields, String name) {
+        return fields.isEmpty() || fields.contains(name);
+    }
+
+    @Override public ResponseEntity<GroupEntry> createGroup(GroupBodyCreate body, List<String> include, List<String> fields) {
+        throw SdkErrors.notImplemented("GroupsApi#createGroup");
+    }
+
+    @Override public ResponseEntity<GroupMemberEntry> createGroupMembership(String groupId, GroupMembershipBodyCreate body, List<String> fields) {
+        throw SdkErrors.notImplemented("GroupsApi#createGroupMembership");
+    }
+
+    @Override public ResponseEntity<Void> deleteGroup(String groupId, Boolean cascade) {
+        throw SdkErrors.notImplemented("GroupsApi#deleteGroup");
+    }
+
+    @Override public ResponseEntity<Void> deleteGroupMembership(String groupId, String memberId) {
+        throw SdkErrors.notImplemented("GroupsApi#deleteGroupMembership");
+    }
+
+    @Override public ResponseEntity<GroupEntry> getGroup(String groupId, List<String> include, List<String> fields) {
+        throw SdkErrors.notImplemented("GroupsApi#getGroup");
+    }
+
+    @Override public ResponseEntity<GroupMemberPaging> listGroupMemberships(String groupId, Integer skipCount,
+            Integer maxItems, List<String> orderBy, String where, List<String> fields) {
+        throw SdkErrors.notImplemented("GroupsApi#listGroupMemberships");
+    }
+
+    @Override public ResponseEntity<GroupPaging> listGroups(Integer skipCount, Integer maxItems,
+            List<String> orderBy, List<String> include, String where, List<String> fields) {
+        throw SdkErrors.notImplemented("GroupsApi#listGroups");
+    }
+
+    @Override public ResponseEntity<GroupEntry> updateGroup(String groupId, GroupBodyUpdate body, List<String> include, List<String> fields) {
+        throw SdkErrors.notImplemented("GroupsApi#updateGroup");
+    }
+}
