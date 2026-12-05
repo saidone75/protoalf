@@ -152,7 +152,7 @@ Assessment date: 2026-11-27. The goal is to maximize Alfresco throughput and red
 
 4. **High priority for bulk workloads: add bounded batch operations.**
 
-    Sources: `proto/unrest/v1/alfresco.proto`, platform service adapters and Java clients.
+    Sources: `proto/restless/v1/alfresco.proto`, platform service adapters and Java clients.
 
     Reading or updating many nodes currently requires individual RPCs, ticket validations and transactions. Add batch reads and writes with bounded request/response sizes and explicit transaction boundaries. Define ordering, per-item errors, partial success and retry semantics before implementation. Benchmark batch sizes and concurrency; avoid a single transaction spanning an entire import or export.
 

@@ -34,7 +34,7 @@ mvn -pl restless-examples -am package
 With the normal TLS Docker stack already running, export its CA:
 
 ```bash
-docker compose -f docker/docker-compose.yml exec -T acs cat /grpc-certs/ca.crt > /tmp/unrest-ca.crt
+docker compose -f docker/docker-compose.yml exec -T acs cat /grpc-certs/ca.crt > /tmp/restless-ca.crt
 ```
 
 Run the SDK profile:
@@ -42,7 +42,7 @@ Run the SDK profile:
 ```bash
 java -jar restless-examples/target/restless-examples.jar \
   --spring.profiles.active=sdk \
-  --alfresco.trust-certificate=/tmp/unrest-ca.crt
+  --alfresco.trust-certificate=/tmp/restless-ca.crt
 ```
 
 The starting node defaults to Company Home. Set `--example.node-ref=<node-id>` to list another folder. Run without the `sdk` profile for the direct-client example. An explicitly configured plaintext listener can be used with `--alfresco.trust-certificate=`; this does not change the server transport configuration.
@@ -64,7 +64,7 @@ alfresco:
 
 Use environment variables such as `ALFRESCO_HOST`, `ALFRESCO_PORT`, `ALFRESCO_TRUST_CERTIFICATE`, `ALFRESCO_USERNAME` and `ALFRESCO_PASSWORD`, or Spring command-line properties. Use the credentials configured for the repository's MCP user when its password differs from the development default.
 
-The `sdk` profile additionally loads `application-sdk.yml`, which enables `unrest.sdk.enabled=true` and configures the original starter's `content.service.url`. In adapter mode those REST targets are not invoked. To run the same SDK example over REST, override `--unrest.sdk.enabled=false` and provide a reachable `--content.service.url`; shared gRPC settings are still bound, so the configured CA must exist or be explicitly blank.
+The `sdk` profile additionally loads `application-sdk.yml`, which enables `restless.sdk.enabled=true` and configures the original starter's `content.service.url`. In adapter mode those REST targets are not invoked. To run the same SDK example over REST, override `--restless.sdk.enabled=false` and provide a reachable `--content.service.url`; shared gRPC settings are still bound, so the configured CA must exist or be explicitly blank.
 
 `GrpcClientConfiguration` creates the shared clients, `SdkExampleConfiguration` imports the original SDK configuration for the profile, and `SdkExample` demonstrates injection of `NodesApi`. Default execution excludes SDK registration and runs `GrpcExample` instead. Spring Boot in this module is aligned to the SDK's 4.0.6 runtime; the MCP application's version is independent.
 

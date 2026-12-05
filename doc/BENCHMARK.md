@@ -110,8 +110,8 @@ export BENCH_GRPC_HOST=localhost
 export BENCH_GRPC_PORT=9090
 
 # Use the current stack's CA, rather than an unrelated example certificate.
-docker compose -f docker/docker-compose.yml exec -T acs cat /grpc-certs/ca.crt > /tmp/unrest-benchmark-ca.crt
-export BENCH_GRPC_CA=/tmp/unrest-benchmark-ca.crt
+docker compose -f docker/docker-compose.yml exec -T acs cat /grpc-certs/ca.crt > /tmp/restless-benchmark-ca.crt
+export BENCH_GRPC_CA=/tmp/restless-benchmark-ca.crt
 ```
 
 `BENCH_GRPC_AUTHORITY` optionally overrides the verified TLS hostname. A missing/empty CA selects plaintext, which the platform accepts only on loopback. HTTPS REST endpoints use the JDK trust store. The default stack uses plaintext REST and TLS gRPC: record this difference when interpreting results.
