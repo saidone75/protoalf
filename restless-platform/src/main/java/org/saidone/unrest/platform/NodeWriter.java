@@ -123,14 +123,14 @@ final class NodeWriter {
     private String availableName(NodeRef parent, String original) {
         val nodes = services.getNodeService();
         String candidate = original;
-        int extensionStart = original.lastIndexOf('.');
-        String extension = extensionStart < 0 ? "" : original.substring(extensionStart);
-        String base = extensionStart < 0 ? original : original.substring(0, extensionStart);
+        val extensionStart = original.lastIndexOf('.');
+        val extension = extensionStart < 0 ? "" : original.substring(extensionStart);
+        val base = extensionStart < 0 ? original : original.substring(0, extensionStart);
         for (int suffix = 1; nodes.getChildByName(parent, ContentModel.ASSOC_CONTAINS, candidate) != null; suffix++) {
-            String ending = (base.isEmpty() ? "" : "-") + suffix + extension;
+            val ending = String.format("%s%s%s", base.isEmpty() ? "" : "-", suffix, extension);
             if (ending.length() > MAX_NAME_LENGTH)
                 throw new IllegalArgumentException("Automatic rename would exceed the node name limit");
-            candidate = base.substring(0, Math.min(base.length(), MAX_NAME_LENGTH - ending.length())) + ending;
+            candidate = String.format("%s%s", base.substring(0, Math.min(base.length(), MAX_NAME_LENGTH - ending.length())), ending);
         }
         return candidate;
     }
@@ -413,20 +413,20 @@ final class NodeWriter {
             val name = qname(key);
             val definition = writable(key, name);
             if (result.containsKey(name))
-                throw new IllegalArgumentException("Duplicate qualified property " + key);
+                throw new IllegalArgumentException(String.format("Duplicate qualified property %s", key));
             if (property.getMultiValued() != definition.isMultiValued())
-                throw new IllegalArgumentException(key + " cardinality does not match the dictionary");
+                throw new IllegalArgumentException(String.format("%s cardinality does not match the dictionary", key));
             if (property.getMultiValued()) {
                 val values = new ArrayList<Serializable>();
                 for (val value : property.getValuesList()) {
                     if (value.getValueCase() == PropertyValue.ValueCase.NULL_VALUE)
-                        throw new IllegalArgumentException(key + " lists cannot contain null; use an empty list to clear");
+                        throw new IllegalArgumentException(String.format("%s lists cannot contain null; use an empty list to clear", key));
                     values.add(convert(key, definition, value));
                 }
                 result.put(name, values);
             } else {
                 if (property.getValuesCount() != 1)
-                    throw new IllegalArgumentException(key + " requires exactly one scalar value or explicit null");
+                    throw new IllegalArgumentException(String.format("%s requires exactly one scalar value or explicit null", key));
                 result.put(name, convert(key, definition, property.getValues(0)));
             }
         });
@@ -491,17 +491,17 @@ final class NodeWriter {
                 break;
             case NULL_VALUE:
                 if (!value.getNullValue())
-                    throw new IllegalArgumentException(key + " null_value must be true");
+                    throw new IllegalArgumentException(String.format("%s null_value must be true", key));
                 return null;
             default:
-                throw new IllegalArgumentException("Unsupported or missing value for " + key);
+                throw new IllegalArgumentException(String.format("Unsupported or missing value for %s", key));
         }
         if (!compatible)
-            throw new IllegalArgumentException("Invalid value kind for " + key + " (expected " + javaType + ")");
+            throw new IllegalArgumentException(String.format("Invalid value kind for %s (expected %s)", key, javaType));
         try {
             return (Serializable) DefaultTypeConverter.INSTANCE.convert(definition.getDataType(), decoded);
         } catch (TypeConversionException e) {
-            throw new IllegalArgumentException("Invalid value for " + key + " (expected " + javaType + ")", e);
+            throw new IllegalArgumentException(String.format("Invalid value for %s (expected %s)", key, javaType), e);
         }
     }
 

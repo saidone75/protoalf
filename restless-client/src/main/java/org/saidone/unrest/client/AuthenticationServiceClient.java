@@ -2,6 +2,7 @@ package org.saidone.unrest.client;
 
 import io.grpc.Channel;
 import io.grpc.StatusRuntimeException;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.saidone.unrest.api.AuthenticationServiceGrpc.AuthenticationServiceBlockingStub;
 import org.saidone.unrest.api.AuthenticationServiceGrpc;
@@ -25,12 +26,13 @@ import java.util.concurrent.TimeUnit;
  * val client = new NodeServiceClient(channel, tickets, Duration.ofSeconds(30));
  * }</pre>
  */
+@RequiredArgsConstructor
 public class AuthenticationServiceClient implements TicketProvider {
 
     private final AuthenticationServiceBlockingStub stub;
-    private final Duration deadline;
     private final String user;
     private final String password;
+    private final Duration deadline;
     private volatile String ticket;
 
     /**
@@ -72,24 +74,6 @@ public class AuthenticationServiceClient implements TicketProvider {
      */
     public AuthenticationServiceClient(AuthenticationServiceBlockingStub stub, Duration deadline) {
         this(stub, null, null, deadline);
-    }
-
-    /**
-     * Creates this service client with shared authentication and a per-call deadline.
-     *
-     * <p>The caller retains ownership of the channel; closing an application should close its shared channel
-     * once.
-     *
-     * @param stub preconfigured stub for this repository service
-     * @param user Alfresco username used for authentication
-     * @param password password for the supplied username
-     * @param deadline per-call deadline applied to every RPC attempt
-     */
-    public AuthenticationServiceClient(AuthenticationServiceBlockingStub stub, String user, String password, Duration deadline) {
-        this.stub = stub;
-        this.deadline = deadline;
-        this.user = user;
-        this.password = password;
     }
 
     /**

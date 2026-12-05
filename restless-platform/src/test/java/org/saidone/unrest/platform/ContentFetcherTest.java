@@ -149,7 +149,7 @@ class ContentFetcherTest {
     @Test
     void offsetsInsideUtf8CharactersAreRejectedEvenOnTheLastByte() {
         for (val character : new String[] { "è", "€", "😀" }) {
-            val text = "a" + character;
+            val text = String.format("a%s", character);
             stored(text.getBytes(StandardCharsets.UTF_8), "text/plain", "UTF-8");
             for (int offset = 2; offset < text.getBytes(StandardCharsets.UTF_8).length; offset++) {
                 val requestedOffset = offset;

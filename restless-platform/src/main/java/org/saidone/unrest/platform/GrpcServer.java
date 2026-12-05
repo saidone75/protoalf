@@ -5,6 +5,7 @@ import io.grpc.Server;
 import io.grpc.ServerInterceptors;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import lombok.Setter;
 import org.alfresco.repo.node.archive.NodeArchiveService;
@@ -33,6 +34,7 @@ import java.util.concurrent.*;
  * start/stop calls are safe.
  */
 @Slf4j
+@RequiredArgsConstructor
 public final class GrpcServer {
 
     /**
@@ -55,17 +57,17 @@ public final class GrpcServer {
      */
     private final boolean enabled;
 
-    private final boolean allowInsecureRemote;
+    /** Listener bind hostname. */
+    private final String host;
 
-    /**
-     * Bind hostname and TLS certificate/private-key paths; empty paths select plaintext.
-     */
-    private final String host, certificate, privateKey;
-
-    /**
-     * Listener port, worker count and maximum inbound gRPC message size in bytes.
-     */
+    /** Listener port, worker count and maximum inbound gRPC message size in bytes. */
     private final int port, threads, maxMessageSize;
+
+    /** TLS certificate and private-key paths. Empty paths select plaintext. */
+    private final String certificate, privateKey;
+
+    /** Explicitly allows remote plaintext for isolated benchmarks. */
+    private final boolean allowInsecureRemote;
 
     /**
      * Active listener, or null when stopped or not yet started.
@@ -132,35 +134,6 @@ public final class GrpcServer {
      */
     public GrpcServer(ServiceRegistry services, SynchronousTransformClient transforms, NodeArchiveService archive, boolean enabled, String host, int port, int threads, int maxMessageSize, String certificate, String privateKey) {
         this(services, transforms, archive, enabled, host, port, threads, maxMessageSize, certificate, privateKey, false);
-    }
-
-    /**
-     * Creates a listener with an explicit plaintext exception for isolated benchmark networks.
-     *
-     * @param services secured Alfresco services
-     * @param transforms optional transform client
-     * @param archive optional archive service
-     * @param enabled whether to start the listener
-     * @param host bind address
-     * @param port listener port
-     * @param threads repository worker count
-     * @param maxMessageSize maximum inbound message bytes
-     * @param certificate TLS certificate path, or blank
-     * @param privateKey TLS private-key path, or blank
-     * @param allowInsecureRemote explicitly allow remote plaintext for isolated benchmarks; default false
-     */
-    public GrpcServer(ServiceRegistry services, SynchronousTransformClient transforms, NodeArchiveService archive, boolean enabled, String host, int port, int threads, int maxMessageSize, String certificate, String privateKey, boolean allowInsecureRemote) {
-        this.services = services;
-        this.transforms = transforms;
-        this.archive = archive;
-        this.enabled = enabled;
-        this.host = host;
-        this.port = port;
-        this.threads = threads;
-        this.maxMessageSize = maxMessageSize;
-        this.certificate = certificate;
-        this.privateKey = privateKey;
-        this.allowInsecureRemote = allowInsecureRemote;
     }
 
     /**

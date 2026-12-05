@@ -89,7 +89,7 @@ class AlfrescoConfigurationTest {
     void rejectsUnboundedOrEmptyPoolsDuringStartup() {
         for (val size : new int[] {0, 65}) {
             new ApplicationContextRunner().withUserConfiguration(TestConfiguration.class)
-                    .withPropertyValues("alfresco.grpc.content-channels=" + size)
+                    .withPropertyValues(String.format("alfresco.grpc.content-channels=%s", size))
                     .run(context -> assertThat(context).hasFailed());
         }
     }

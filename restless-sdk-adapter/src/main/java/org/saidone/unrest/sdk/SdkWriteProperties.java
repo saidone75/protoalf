@@ -1,5 +1,6 @@
 package org.saidone.unrest.sdk;
 
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.saidone.unrest.api.Property;
 import org.saidone.unrest.api.PropertyValue;
@@ -9,10 +10,9 @@ import java.util.List;
 import java.util.Map;
 
 /** Encodes SDK JSON scalars and arrays without guessing dictionary-specific types. */
+@UtilityClass
 final class SdkWriteProperties {
 
-    private SdkWriteProperties() {
-    }
 
     static Map<String, Property> encode(Object value, String operation) {
         if (value == null)

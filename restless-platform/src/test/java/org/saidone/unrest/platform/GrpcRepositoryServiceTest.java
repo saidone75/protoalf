@@ -50,6 +50,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.alfresco.service.cmr.search.ResultSetRow;
+
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -247,6 +249,32 @@ class GrpcRepositoryServiceTest {
         assertEquals(ContentModel.TYPE_FOLDER.toString(), full.value.getType());
         assertEquals(2, full.value.getPropertiesCount());
         assertEquals(List.of(ContentModel.ASPECT_TITLED.toString()), full.value.getAspectsList());
+    }
+
+    @Test
+    void searchScoresStayAlignedWhenTheIndexContainsDeletedNodes() {
+        val services = repository(mock(NodeLocatorService.class));
+        val searchService = mock(SearchService.class);
+        val results = mock(ResultSet.class);
+        val stale = mock(ResultSetRow.class);
+        val live = mock(ResultSetRow.class);
+        val deleted = new NodeRef("workspace://SpacesStore/deleted");
+        val existing = new NodeRef("workspace://SpacesStore/live");
+        when(services.getSearchService()).thenReturn(searchService);
+        when(searchService.query(any(SearchParameters.class))).thenReturn(results);
+        when(results.iterator()).thenReturn(List.of(stale, live).iterator());
+        when(stale.getNodeRef()).thenReturn(deleted);
+        when(live.getNodeRef()).thenReturn(existing);
+        when(live.getScore()).thenReturn(0.75f);
+        when(services.getNodeService().exists(deleted)).thenReturn(false);
+
+        val result = search(services, SearchRequest.newBuilder().setQuery("x")
+                .setFields(FieldMask.getDefaultInstance()).setIncludeScores(true).build());
+
+        assertNull(result.error);
+        assertEquals(List.of(Node.newBuilder().setNodeRef(existing.toString()).build()), result.value.getEntriesList());
+        assertEquals(List.of(0.75f), result.value.getScoresList());
+        verify(results).close();
     }
 
     @Test

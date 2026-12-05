@@ -111,7 +111,7 @@ class ExampleApplicationTest {
     }
 
     private ConfigurableApplicationContext start(String profile, String... extraArguments) {
-        val arguments = new ArrayList<>(List.of("--alfresco.host=127.0.0.1", "--alfresco.port=" + server.getPort(),
+        val arguments = new ArrayList<>(List.of("--alfresco.host=127.0.0.1", String.format("--alfresco.port=%s", server.getPort()),
                 "--alfresco.trust-certificate=", "--alfresco.username=test", "--alfresco.password=test",
                 "--content.service.url=http://127.0.0.1:1", "--logging.level.root=WARN"));
         arguments.addAll(List.of(extraArguments));

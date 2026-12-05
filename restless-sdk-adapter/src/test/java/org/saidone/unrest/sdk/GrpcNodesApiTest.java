@@ -456,7 +456,7 @@ class GrpcNodesApiTest {
             failure.set(entry.getKey());
             val error = assertThrows(FeignException.class, () -> api.getNode("doc", null, null, List.of("id")));
             assertEquals(entry.getValue(), error.status());
-            assertTrue(error.contentUTF8().contains("\"statusCode\":" + entry.getValue()));
+            assertTrue(error.contentUTF8().contains(String.format("\"statusCode\":%s", entry.getValue())));
             assertFalse(error.contentUTF8().contains("private-detail"));
             assertEquals(Request.HttpMethod.GET, error.request().httpMethod());
         }

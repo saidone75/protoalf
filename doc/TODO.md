@@ -92,7 +92,7 @@ Target: `restless-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setu
 
 6. **Implement the remaining SDK API interfaces.**
 
-    Extend coverage beyond NodesApi, including SearchApi, versions, permissions and other SDK clients. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 9 rather than embedding permissions in node snapshots.
+    Extend coverage beyond NodesApi, including versions, permissions and other SDK clients. SearchApi now covers Vault’s query and pagination flow; advanced search options remain open. Map each operation to the corresponding shared gRPC service, documenting supported options and any RPC extensions required. Coordinate ACL coverage with code review item 9 rather than embedding permissions in node snapshots.
 
 7. **Follow up on Feign and HTTP parity.**
 
@@ -100,13 +100,7 @@ Target: `restless-sdk-adapter`, Alfresco Java SDK 7.x. Current coverage and setu
 
 8. **Validate SDK compatibility against live ACS and supported SDK versions.**
 
-    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Compare `PeopleApi.getPerson` for `-me-`, a named user, a missing user and the capabilities of an administrator and a regular user. Compare person group pages for self, administrator and denied callers, including inherited memberships and continuation. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
-
-### SDK gaps used by alfresco-node-vault
-
-Prioritize these gaps within the corresponding SDK items above. Implement them through gRPC using native Alfresco Java services.
-
-1. Implement `SearchApi.search` with the request options used by Vault.
+    Compare original SDK REST calls and adapter calls on the same fixtures, identity and permissions, including complete reads, navigation, content, mutations, failure paths and Spring wiring. Compare `PeopleApi.getPerson` for `-me-`, a named user, a missing user and the capabilities of an administrator and a regular user. Compare person group pages for self, administrator and denied callers, including inherited memberships and continuation. Compare the Vault AFTS search workflow for result IDs, continuation, totals and permission filtering on live ACS. Existing tests use original SDK types, in-process gRPC services and Spring contexts; live semantic parity remains unverified. In particular, validate default node/list representations, include/fields combinations, unknown and unsupported selections, date formats, user display names and unreadable parent behavior. Establish an SDK 7.x compatibility matrix and certify versions explicitly before claiming interchangeability or performance improvements.
 
 ## Performance optimization
 

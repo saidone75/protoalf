@@ -100,7 +100,7 @@ public final class GrpcNodeArchiveService extends NodeArchiveServiceGrpc.NodeArc
         support.write(observer, () -> {
             // Collect first, then purge: deleting while paging would shift the pages.
             val refs = new ArrayList<NodeRef>();
-            var skip = 0;
+            int skip = 0;
             while (true) {
                 val page = archive.listArchivedNodes(query("", new PagingRequest(skip, 1000)));
                 refs.addAll(page.getPage());

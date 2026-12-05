@@ -1,5 +1,6 @@
 package org.saidone.unrest.mcp;
 
+import lombok.val;
 import org.saidone.unrest.api.Property;
 import org.saidone.unrest.api.PropertyValue;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -14,8 +15,8 @@ public record PropertyInput(
     Property toProto() {
         if (values == null || (!multiValued && values.size() != 1))
             throw new ToolSupport.AlfrescoToolException("A scalar requires exactly one value; a list requires an explicit values array");
-        var result = Property.newBuilder().setMultiValued(multiValued);
-        for (var value : values) {
+        val result = Property.newBuilder().setMultiValued(multiValued);
+        for (val value : values) {
             if (value == null || (multiValued && value.nullValue() != null))
                 throw new ToolSupport.AlfrescoToolException("List elements cannot be null; use an empty list to clear");
             result.addValues(value.toProto());
@@ -36,7 +37,7 @@ public record PropertyInput(
 
         PropertyValue toProto() {
             int count = 0;
-            var result = PropertyValue.newBuilder();
+            val result = PropertyValue.newBuilder();
             if (stringValue != null) { result.setStringValue(stringValue); count++; }
             if (integerValue != null) { result.setIntegerValue(integerValue); count++; }
             if (doubleValue != null) {

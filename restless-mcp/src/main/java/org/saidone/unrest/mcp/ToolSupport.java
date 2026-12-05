@@ -1,5 +1,6 @@
 package org.saidone.unrest.mcp;
 
+import lombok.experimental.UtilityClass;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -22,9 +23,9 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /** Shared argument descriptions, JSON mapping and error handling for MCP tools. */
+@UtilityClass
 final class ToolSupport {
 
-    private ToolSupport() {}
 
     /**
      * Proto3 JSON omits fields holding their default value: without this, an empty page would have no "entries"
@@ -97,9 +98,9 @@ final class ToolSupport {
 
     static Map<String, Property> map(Map<String, PropertyInput> value) {
         if (value == null) return Map.of();
-        var result = new HashMap<String, Property>();
+        val result = new HashMap<String, Property>();
         value.forEach((name, property) -> {
-            if (property == null) throw new AlfrescoToolException("Use an explicit nullValue for " + name);
+            if (property == null) throw new AlfrescoToolException(String.format("Use an explicit nullValue for %s", name));
             result.put(name, property.toProto());
         });
         return result;

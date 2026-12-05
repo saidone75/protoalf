@@ -1,5 +1,6 @@
 package org.saidone.unrest.client.benchmark;
 
+import lombok.val;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -10,8 +11,8 @@ import static org.assertj.core.api.Assertions.*;
 class BenchmarkRunnerTest {
     @Test
     void executesEachIndexOnceAndReportsFailuresWithoutInflatingThroughput() throws Exception {
-        var seen = ConcurrentHashMap.<Integer>newKeySet();
-        var result = BenchmarkRunner.run(4, 100, index -> {
+        val seen = ConcurrentHashMap.<Integer>newKeySet();
+        val result = BenchmarkRunner.run(4, 100, index -> {
             assertThat(seen.add(index)).isTrue();
             if (index % 10 == 0) throw new BenchmarkRestClient.HttpStatusException(503);
             return new BenchmarkRunner.Work(2, 1024);
@@ -30,12 +31,12 @@ class BenchmarkRunnerTest {
     }
     @Test
     void configurationRejectsAmbiguousOrUnsafeInputs() {
-        var env = Map.of("BENCH_PASSWORD", "secret");
-        for (String option : new String[] {"--requests=0", "--concurrency=1,1", "--scenarios=write", "--nodes=../x", "--warmup=0"})
+        val env = Map.of("BENCH_PASSWORD", "secret");
+        for (val option : new String[] {"--requests=0", "--concurrency=1,1", "--scenarios=write", "--nodes=../x", "--warmup=0"})
             assertThatIllegalArgumentException().isThrownBy(() -> RepositoryBenchmark.Config.parse(new String[] {"--scenarios=list", option}, env));
         assertThatIllegalArgumentException().isThrownBy(() -> RepositoryBenchmark.Config.parse(new String[] {}, Map.of()));
         assertThatIllegalArgumentException().isThrownBy(() -> RepositoryBenchmark.Config.parse(new String[] {"--scenarios=list"}, Map.of("BENCH_PASSWORD", "secret", "BENCH_REST_URL", "http://user:secret@localhost/alfresco")));
-        var config = RepositoryBenchmark.Config.parse(new String[] {"--nodes=doc", "--protocols=grpc", "--scenarios=text"}, env);
+        val config = RepositoryBenchmark.Config.parse(new String[] {"--nodes=doc", "--protocols=grpc", "--scenarios=text"}, env);
         assertThat(config.scenarios()).containsExactly("text");
     }
 }

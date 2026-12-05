@@ -1,5 +1,6 @@
 package org.saidone.unrest.sdk;
 
+import lombok.val;
 import com.google.protobuf.FieldMask;
 
 import java.util.Arrays;
@@ -24,30 +25,30 @@ final class SdkNodeSelection {
 
     SdkNodeSelection(List<String> fields, List<String> include, boolean single, String operation) {
         includes = tokens(include, operation);
-        for (String item : includes)
+        for (val item : includes)
             if (!OPTIONAL.containsKey(item) && !item.equals("properties") && !item.equals("aspectNames") && !item.matches("[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*"))
                 throw SdkErrors.notImplemented(operation);
         properties = single || includes.contains("properties") || includes.stream().anyMatch(item -> item.contains(":"));
         aspects = single || includes.contains("aspectNames");
-        var selected = tokens(fields, operation);
-        if (selected.isEmpty()) {
-            selected = new HashSet<>(BASIC);
+        val explicitFields = tokens(fields, operation);
+        val selected = explicitFields.isEmpty() ? new HashSet<>(BASIC) : explicitFields;
+        if (explicitFields.isEmpty()) {
             includes.stream().filter(OPTIONAL::containsKey).forEach(selected::add);
             if (properties) selected.add("properties");
             if (aspects) selected.add("aspectNames");
         }
-        for (String item : selected)
+        for (val item : selected)
             if (UNSUPPORTED.contains(item)) throw SdkErrors.notImplemented(operation);
         this.fields = Set.copyOf(selected);
     }
 
     FieldMask mask() {
-        var mask = FieldMask.newBuilder();
+        val mask = FieldMask.newBuilder();
         if (fields.contains("name")) mask.addPaths("name");
         if (fields.contains("parentId")) mask.addPaths("parent_ref");
         if (needsBasicMetadata()) mask.addPaths("metadata");
         OPTIONAL.forEach((field, path) -> {
-            if (selected(field)) mask.addPaths("metadata." + path);
+            if (selected(field)) mask.addPaths(String.format("metadata.%s", path));
         });
         return mask.build();
     }
@@ -64,8 +65,8 @@ final class SdkNodeSelection {
     boolean includeProperty(String name, boolean single) { return single || includes.contains("properties") || includes.contains(name); }
 
     static Set<String> tokens(List<String> values, String operation) {
-        var result = new LinkedHashSet<String>();
-        if (values != null) for (String item : values) {
+        val result = new LinkedHashSet<String>();
+        if (values != null) for (val item : values) {
             if (item == null) throw SdkErrors.invalid(operation);
             Arrays.stream(item.split(",", -1)).map(String::strip).filter(value -> !value.isEmpty()).forEach(result::add);
         }

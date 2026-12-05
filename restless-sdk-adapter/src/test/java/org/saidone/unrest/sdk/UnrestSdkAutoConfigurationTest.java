@@ -1,6 +1,8 @@
 package org.saidone.unrest.sdk;
 
 import feign.FeignException;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.alfresco.core.handler.NodesApi;
 import org.alfresco.core.handler.NodesApiClient;
@@ -91,13 +93,10 @@ class UnrestSdkAutoConfigurationTest {
         return context;
     }
 
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class SdkFactory implements FactoryBean<NodesApiClient> {
 
         private final NodesApiClient original;
-
-        private SdkFactory(NodesApiClient original) {
-            this.original = original;
-        }
 
         @Override public NodesApiClient getObject() {
             return original;

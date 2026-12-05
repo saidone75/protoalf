@@ -1,5 +1,6 @@
 package org.saidone.unrest.sdk;
 
+import lombok.experimental.UtilityClass;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
@@ -14,10 +15,9 @@ import java.util.List;
 import java.util.Map;
 
 /** Maps transport status to the SDK's default Feign exception hierarchy without exposing server details. */
+@UtilityClass
 final class SdkErrors {
 
-    private SdkErrors() {
-    }
 
     static FeignException notImplemented(String operation) {
         return error(operation, 501, "Operation or options not implemented by restless-alfresco");
@@ -70,9 +70,9 @@ final class SdkErrors {
         val method = name.startsWith("get") || name.startsWith("list") || name.equals("validateTicket") ? Request.HttpMethod.GET
                 : name.startsWith("delete") ? Request.HttpMethod.DELETE
                 : name.startsWith("update") ? Request.HttpMethod.PUT : Request.HttpMethod.POST;
-        val request = Request.create(method, "grpc://unrest/sdk/" + operation.replace('#', '/'),
+        val request = Request.create(method, String.format("grpc://unrest/sdk/%s", operation.replace('#', '/')),
                 Map.of(), new byte[0], StandardCharsets.UTF_8, null);
-        val body = "{\"error\":{\"statusCode\":" + status + ",\"briefSummary\":\"" + summary + "\"}}";
+        val body = String.format("{\"error\":{\"statusCode\":%s,\"briefSummary\":\"%s\"}}", status, summary);
         return Response.builder().request(request).status(status)
                 .reason(summary).headers(headers)
                 .body(body, StandardCharsets.UTF_8).build();

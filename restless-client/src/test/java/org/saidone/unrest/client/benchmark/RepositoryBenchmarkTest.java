@@ -46,8 +46,8 @@ class RepositoryBenchmarkTest {
 
     @BeforeEach
     void start() throws Exception {
-        var node = Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("document.txt")
-                .setType("{" + CM + "}content").addAspects("{" + CM + "}titled")
+        val node = Node.newBuilder().setNodeRef("workspace://SpacesStore/doc").setName("document.txt")
+                .setType(String.format("{%s}content", CM)).addAspects(String.format("{%s}titled", CM))
                 .addAspects("{http://www.alfresco.org/model/system/1.0}referenceable").build();
         grpc = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
                 .intercept(new io.grpc.ServerInterceptor() {
@@ -83,7 +83,7 @@ class RepositoryBenchmarkTest {
                     }
                     @Override public void getReader(GetContentRequest request, StreamObserver<GetContentResponse> observer) {
                         int start = (int) request.getOffset();
-                        int size = Math.min(request.getMaxBytes(), DATA.length - start);
+                        val size = Math.min(request.getMaxBytes(), DATA.length - start);
                         observer.onNext(GetContentResponse.newBuilder().setSize(DATA.length).setHasMore(start + size < DATA.length)
                                 .setContent(Content.newBuilder().setData(ByteString.copyFrom(DATA, start, size))).build()); observer.onCompleted();
                     }
@@ -93,25 +93,23 @@ class RepositoryBenchmarkTest {
         rest.createContext("/alfresco", exchange -> {
             int status = 200;
             byte[] body;
-            String entry = "{\"id\":\"doc\",\"name\":\"" + (mismatch ? "different.txt" : "document.txt")
-                    + "\",\"nodeType\":\"cm:content\",\"aspectNames\":[\"cm:titled\"],\"properties\":{}}";
+            val entry = String.format("{\"id\":\"doc\",\"name\":\"%s\",\"nodeType\":\"cm:content\",\"aspectNames\":[\"cm:titled\"],\"properties\":{}}", (mismatch ? "different.txt" : "document.txt"));
             if (exchange.getRequestURI().getPath().endsWith("/tickets")) {
                 logins.incrementAndGet();
                 exchange.getRequestBody().readAllBytes();
                 body = "{\"entry\":{\"id\":\"rest-private-ticket\"}}".getBytes(StandardCharsets.UTF_8);
-            } else if (!exchange.getRequestHeaders().getFirst("Authorization").equals("Basic "
-                    + Base64.getEncoder().encodeToString("rest-private-ticket".getBytes(StandardCharsets.UTF_8)))) {
+            } else if (!exchange.getRequestHeaders().getFirst("Authorization").equals(String.format("Basic %s", Base64.getEncoder().encodeToString("rest-private-ticket".getBytes(StandardCharsets.UTF_8))))) {
                 status = 401; body = new byte[0];
             } else if (exchange.getRequestURI().getPath().endsWith("/children")) {
                 listingQueries.add(exchange.getRequestURI().getRawQuery());
-                body = ("{\"list\":{\"entries\":[{\"entry\":" + entry + "}],\"pagination\":{\"hasMoreItems\":false,\"totalItems\":1}}}").getBytes(StandardCharsets.UTF_8);
+                body = (String.format("{\"list\":{\"entries\":[{\"entry\":%s}],\"pagination\":{\"hasMoreItems\":false,\"totalItems\":1}}}", entry)).getBytes(StandardCharsets.UTF_8);
             } else if (exchange.getRequestURI().getPath().endsWith("/content")) body = DATA;
             else {
                 if (failMeasured && nodeReads.incrementAndGet() > 1) status = 503;
-                body = ("{\"entry\":" + entry + "}").getBytes(StandardCharsets.UTF_8);
+                body = (String.format("{\"entry\":%s}", entry)).getBytes(StandardCharsets.UTF_8);
             }
             exchange.sendResponseHeaders(status, body.length);
-            try (var output = exchange.getResponseBody()) {
+            try (val output = exchange.getResponseBody()) {
                 if (stallContent && exchange.getRequestURI().getPath().endsWith("/content")) {
                     output.write(body, 0, 1); output.flush();
                     try { releaseBody.await(10, java.util.concurrent.TimeUnit.SECONDS); }
@@ -130,26 +128,26 @@ class RepositoryBenchmarkTest {
         if (grpc != null) { grpc.shutdownNow(); grpc.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); }
     }
     private RepositoryBenchmark.Config config(String output, String... extra) {
-        var args = new java.util.ArrayList<>(java.util.List.of("--nodes=doc", "--concurrency=2", "--requests=3",
-                "--warmup=1", "--repetitions=2", "--output=" + temporary.resolve(output), "--text-chunk-bytes=4"));
-        for (String option : extra) {
-            String key = option.substring(0, option.indexOf('=') + 1);
+        val args = new java.util.ArrayList<>(java.util.List.of("--nodes=doc", "--concurrency=2", "--requests=3",
+                "--warmup=1", "--repetitions=2", String.format("--output=%s", temporary.resolve(output)), "--text-chunk-bytes=4"));
+        for (val option : extra) {
+            val key = option.substring(0, option.indexOf('=') + 1);
             args.removeIf(existing -> existing.startsWith(key));
             args.add(option);
         }
         return RepositoryBenchmark.Config.parse(args.toArray(String[]::new), Map.of("BENCH_PASSWORD", "private-password",
-                "BENCH_REST_URL", "http://127.0.0.1:" + rest.getAddress().getPort() + "/alfresco",
+                "BENCH_REST_URL", String.format("http://127.0.0.1:%s/alfresco", rest.getAddress().getPort()),
                 "BENCH_GRPC_HOST", "127.0.0.1", "BENCH_GRPC_PORT", String.valueOf(grpc.getPort())));
     }
     @Test
     void runsReadOnlyScenariosAndWritesVerifiedReproducibleResultsWithoutSecrets() throws Exception {
         RepositoryBenchmark.run(config("results", "--scenarios=node,list,download,text"));
-        String json = Files.readString(temporary.resolve("results/report.json"));
-        var report = BenchmarkJson.parse(json);
+        val json = Files.readString(temporary.resolve("results/report.json"));
+        val report = BenchmarkJson.parse(json);
         assertThat(BenchmarkJson.text(report, "status")).isEqualTo("completed");
-        var runs = BenchmarkJson.field(report, "runs").getListValue().getValuesList();
+        val runs = BenchmarkJson.field(report, "runs").getListValue().getValuesList();
         assertThat(runs).hasSize(14);
-        for (var run : runs) {
+        for (val run : runs) {
             assertThat(BenchmarkJson.field(run.getStructValue(), "successes").getNumberValue()).isEqualTo(3);
             assertThat(BenchmarkJson.field(run.getStructValue(), "errors").getStructValue().getFieldsMap()).isEmpty();
         }
@@ -183,7 +181,7 @@ class RepositoryBenchmarkTest {
     void rejectsDifferentCorporaBeforeTimingAnything() throws Exception {
         mismatch = true;
         assertThatThrownBy(() -> RepositoryBenchmark.run(config("mismatch", "--scenarios=node"))).hasMessageContaining("mismatch");
-        var report = BenchmarkJson.parse(Files.readString(temporary.resolve("mismatch/report.json")));
+        val report = BenchmarkJson.parse(Files.readString(temporary.resolve("mismatch/report.json")));
         assertThat(BenchmarkJson.text(report, "status")).isEqualTo("aborted");
         assertThat(BenchmarkJson.field(report, "runs").getListValue().getValuesList()).isEmpty();
     }
@@ -192,14 +190,14 @@ class RepositoryBenchmarkTest {
         failMeasured = true;
         assertThatThrownBy(() -> RepositoryBenchmark.run(config("errors", "--scenarios=node", "--protocols=rest", "--repetitions=1")))
                 .isInstanceOf(IllegalStateException.class);
-        String report = Files.readString(temporary.resolve("errors/report.json"));
+        val report = Files.readString(temporary.resolve("errors/report.json"));
         assertThat(report).contains("HTTP_503", "completed_with_errors");
         assertThat(Files.readString(temporary.resolve("errors/samples.csv"))).contains("HTTP_503");
     }
     @Test
     void restTimeoutAlsoCoversAStalledResponseBody() throws Exception {
         stallContent = true;
-        try (var client = new BenchmarkRestClient("http://127.0.0.1:" + rest.getAddress().getPort() + "/alfresco", java.time.Duration.ofSeconds(1))) {
+        try (val client = new BenchmarkRestClient(String.format("http://127.0.0.1:%s/alfresco", rest.getAddress().getPort()), java.time.Duration.ofSeconds(1))) {
             client.login("mcp", "private-password");
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () ->
                     assertThatThrownBy(() -> client.download("doc", java.io.OutputStream.nullOutputStream()))
@@ -212,7 +210,7 @@ class RepositoryBenchmarkTest {
         RepositoryBenchmark.run(config("channels", "--scenarios=download", "--protocols=grpc", "--grpc-channels=4",
                 "--concurrency=4", "--requests=8", "--warmup=4", "--repetitions=1"));
         assertThat(grpcConnections).hasSize(4);
-        var report = BenchmarkJson.parse(Files.readString(temporary.resolve("channels/report.json")));
+        val report = BenchmarkJson.parse(Files.readString(temporary.resolve("channels/report.json")));
         assertThat(BenchmarkJson.field(BenchmarkJson.child(report, "configuration"), "grpcChannels").getNumberValue()).isEqualTo(4);
         assertThat(BenchmarkJson.text(report, "status")).isEqualTo("completed");
     }

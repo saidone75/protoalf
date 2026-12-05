@@ -61,7 +61,7 @@ final class NodeReadMetadata {
     private NodeMetadata.Builder basicMetadata(NodeRef ref, QName type, Map<QName, Serializable> properties) {
         val metadata = NodeMetadata.newBuilder().setNodeType(prefix(type));
         val dictionary = services.getDictionaryService();
-        var classification = type;
+        QName classification = type;
         if (dictionary.isSubClass(type, ContentModel.TYPE_LINK)) {
             if (dictionary.isSubClass(type, ApplicationModel.TYPE_FOLDERLINK)) classification = ContentModel.TYPE_FOLDER;
             else if (dictionary.isSubClass(type, ApplicationModel.TYPE_FILELINK)) classification = ContentModel.TYPE_CONTENT;

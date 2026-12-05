@@ -39,7 +39,7 @@ public final class AlfrescoGrpcChannelPool extends Channel implements AutoClosea
     AlfrescoGrpcChannelPool(List<ManagedChannel> channels) {
         this.channels = List.copyOf(channels);
         if (channels.isEmpty() || channels.size() > MAX_CHANNELS)
-            throw new IllegalArgumentException("Channel count must be 1.." + MAX_CHANNELS);
+            throw new IllegalArgumentException(String.format("Channel count must be 1..%s", MAX_CHANNELS));
     }
 
     /**
