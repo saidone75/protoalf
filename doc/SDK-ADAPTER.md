@@ -1,6 +1,6 @@
 # Alfresco SDK adapter
 
-`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi` and `GroupsApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
+`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi`, `GroupsApi` and `SearchApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
@@ -20,6 +20,7 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `createTicket`, `validateTicket`, `deleteTicket` | Native Alfresco ticket login, validation and revocation. Return 201, 200 and 204 respectively. |
 | `PeopleApi.getPerson` | Native person lookup by ID or `-me-`, including `capabilities.isAdmin` and flat field selection |
 | `GroupsApi.listGroupMembershipsForPerson` | Native person group lookup with pagination, sorting, filters, selected fields and optional `parentIds` and `zones` |
+| `SearchApi.search` | Workspace AFTS/CMIS queries with pagination, hit scores, selected node fields and supported AFTS sorts |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
@@ -84,7 +85,16 @@ Configure a `GroupServiceClient` Spring bean with the shared gRPC channel, ticke
 
 Select flat fields or include `parentIds` and `zones`. Includes for `description` and `hasSubgroups` and the other `GroupsApi` operations return 501.
 
+## Search
+
+Register a `SearchServiceClient` Spring bean with the shared channel, ticket provider and deadline, or construct `new GrpcSearchApi(search)`. Deploy a platform with gRPC search score support for default SDK results. The adapter runs the query as the user identified by the shared ticket.
+
+Vault's AFTS requests use the original SDK query and paging DTOs. Defaults are AFTS, `skipCount=0` and `maxItems=100`. The response contains result IDs, selected node metadata, relevance scores, continuation and the search engine's total when available. Nodes deleted since indexing are skipped, so a page's entry count may be below its requested size.
+
+AFTS supports property and score sorts. CMIS uses the query's `ORDER BY` clause. The adapter supports flat fields and node metadata includes exposed by the search DTO. Advanced options such as facets, highlighting, filter queries, spelling suggestions and alternate scopes return 501.
+
 ## Ticket lifecycle
+
 
 
 

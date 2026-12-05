@@ -93,7 +93,14 @@ public class SearchServiceClient {
      * @return the page with selected fields; node_ref is always included
      */
     public SearchResponse query(String query, String language, int skipCount, int maxItems, List<SortField> sort, FieldMask fields) {
-        val request = SearchRequest.newBuilder().setQuery(query).setLanguage(language).setSkipCount(skipCount).setMaxItems(maxItems).addAllSort(sort).setFields(fields).build();
+        return query(query, language, skipCount, maxItems, sort, fields, false);
+    }
+
+    /** Queries projected nodes and optionally returns one relevance score per entry. */
+    public SearchResponse query(String query, String language, int skipCount, int maxItems, List<SortField> sort,
+                                FieldMask fields, boolean includeScores) {
+        val request = SearchRequest.newBuilder().setQuery(query).setLanguage(language).setSkipCount(skipCount)
+                .setMaxItems(maxItems).addAllSort(sort).setFields(fields).setIncludeScores(includeScores).build();
         return support.call(stub, s -> s.query(request));
     }
 }

@@ -219,9 +219,10 @@ message CopyNodeRequest { string node_ref = 1; string target_parent_ref = 2; str
 
 // SearchService
 // fields has the same Node selection semantics as ListChildrenRequest; absent selects name, type and properties.
-message SearchRequest { string query = 1; string language = 2; int32 skip_count = 3; int32 max_items = 4; repeated SortField sort = 5; google.protobuf.FieldMask fields = 6; }
+message SearchRequest { string query = 1; string language = 2; int32 skip_count = 3; int32 max_items = 4; repeated SortField sort = 5; google.protobuf.FieldMask fields = 6; bool include_scores = 7; }
 message SortField { string field = 1; bool descending = 2; }
-message SearchResponse { repeated Node entries = 1; bool has_more_items = 2; int64 total_items = 3; }
+// When requested, scores are positionally aligned with entries, including after stale hits are omitted.
+message SearchResponse { repeated Node entries = 1; bool has_more_items = 2; int64 total_items = 3; repeated float scores = 4; }
 
 // ContentService
 // Text offsets must be UTF-8 character boundaries; max_bytes is a strict byte limit.

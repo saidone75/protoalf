@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.alfresco.authentication.handler.AuthenticationApiClient;
 import org.alfresco.core.handler.NodesApiClient;
 import org.alfresco.core.handler.GroupsApiClient;
+import org.alfresco.search.handler.SearchApiClient;
+import org.saidone.unrest.client.SearchServiceClient;
 import org.alfresco.core.handler.PeopleApiClient;
 import org.saidone.unrest.client.GroupServiceClient;
 import org.saidone.unrest.client.PersonServiceClient;
@@ -46,6 +48,7 @@ public class UnrestSdkAutoConfiguration {
             ObjectProvider<AuthenticationServiceClient> authentication,
             ObjectProvider<PersonServiceClient> people,
             ObjectProvider<GroupServiceClient> groups,
+            ObjectProvider<SearchServiceClient> searches,
             @Qualifier("unrestSdkAuthenticationTickets") ObjectProvider<TicketProvider> authenticationTickets,
             @Qualifier("unrestSdkErrorDecoder") ObjectProvider<ErrorDecoder> decoder) {
         return new BeanPostProcessor() {
@@ -65,7 +68,12 @@ public class UnrestSdkAutoConfiguration {
                     if (groupClient != null)
                         return new GrpcGroupsApi(groupClient, decoder.getIfAvailable());
                 }
-                if (bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || bean instanceof GrpcPeopleApi || bean instanceof GrpcGroupsApi || Proxy.isProxyClass(bean.getClass())
+                if (bean instanceof SearchApiClient && !(bean instanceof GrpcSearchApi)) {
+                    val search = searches.getIfAvailable();
+                    if (search != null)
+                        return new GrpcSearchApi(search, decoder.getIfAvailable());
+                }
+                if (bean instanceof GrpcSearchApi || bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || bean instanceof GrpcPeopleApi || bean instanceof GrpcGroupsApi || Proxy.isProxyClass(bean.getClass())
                         && Proxy.getInvocationHandler(bean) instanceof UnsupportedSdkClient)
                     return bean;
                 val interfaces = ClassUtils.getAllInterfacesForClassAsSet(bean.getClass()).stream()

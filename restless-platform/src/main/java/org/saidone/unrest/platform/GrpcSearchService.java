@@ -117,8 +117,19 @@ public final class GrpcSearchService extends SearchServiceGrpc.SearchServiceImpl
             try {
                 val response = SearchResponse.newBuilder().setHasMoreItems(results.hasMore()).setTotalItems(results.getNumberFound());
                 // The index can lag behind the repository: skip nodes deleted since they were indexed.
-                for (val ref : results.getNodeRefs()) if (services.getNodeService().exists(ref))
-                    response.addEntries(mapper.map(ref, fields));
+                if (request.getIncludeScores()) {
+                    for (val row : results) {
+                        val ref = row.getNodeRef();
+                        if (services.getNodeService().exists(ref)) {
+                            response.addEntries(mapper.map(ref, fields));
+                            response.addScores(row.getScore());
+                        }
+                    }
+                } else {
+                    for (val ref : results.getNodeRefs())
+                        if (services.getNodeService().exists(ref))
+                            response.addEntries(mapper.map(ref, fields));
+                }
                 return response.build();
             } finally {
                 results.close();
