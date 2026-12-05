@@ -39,6 +39,13 @@ import org.alfresco.service.cmr.repository.MimetypeService;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.NodeService;
 import org.alfresco.service.namespace.NamespaceException;
+import org.alfresco.service.cmr.security.AccessPermission;
+import org.alfresco.service.cmr.security.AccessStatus;
+import org.alfresco.service.cmr.security.AuthorityService;
+import org.alfresco.service.cmr.security.PermissionService;
+import org.saidone.restless.api.NodePermission;
+import org.saidone.restless.api.PermissionUpdate;
+import java.util.Set;
 import org.alfresco.service.namespace.NamespaceService;
 import org.alfresco.service.namespace.QName;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,7 +166,7 @@ class NodeWriterTest {
 
     @Test
     void permanentDeleteAddsTemporaryAspectBeforeDeleting() {
-        val authority = mock(org.alfresco.service.cmr.security.AuthorityService.class);
+        val authority = mock(AuthorityService.class);
         when(services.getAuthorityService()).thenReturn(authority);
         when(authority.hasAdminAuthority()).thenReturn(true);
         writer.delete(CREATED, true);
@@ -407,5 +414,30 @@ class NodeWriterTest {
         order.verify(files).rename(CREATED, "renamed.txt");
         order.verify(nodes).removeAspect(CREATED, TITLED);
         verify(nodes, never()).removeAspect(CREATED, absent);
+    }
+    @Test
+    void replacesOnlyDirectPermissionsAndPreservesDeniedEntries() {
+        val permissions = mock(PermissionService.class);
+        val authority = mock(org.alfresco.service.cmr.security.AuthorityService.class);
+        val direct = mock(AccessPermission.class);
+        val inherited = mock(AccessPermission.class);
+        when(services.getPermissionService()).thenReturn(permissions);
+        when(services.getAuthorityService()).thenReturn(authority);
+        when(permissions.hasPermission(CREATED, PermissionService.CHANGE_PERMISSIONS)).thenReturn(AccessStatus.ALLOWED);
+        when(permissions.getInheritParentPermissions(CREATED)).thenReturn(true);
+        when(permissions.getAllSetPermissions(CREATED)).thenReturn(Set.of(direct, inherited));
+        when(direct.isSetDirectly()).thenReturn(true);
+        when(direct.getAuthority()).thenReturn("old-user");
+        when(direct.getPermission()).thenReturn("Consumer");
+        when(authority.authorityExists("GROUP_readers")).thenReturn(true);
+
+        writer.updatePermissions(CREATED, PermissionUpdate.newBuilder().setInherit(false).setReplaceLocal(true)
+                .addEntries(NodePermission.newBuilder().setAuthority("GROUP_readers").setName("Consumer").setStatus("DENIED"))
+                .build());
+
+        verify(permissions).setInheritParentPermissions(CREATED, false);
+        verify(permissions).setPermission(CREATED, "GROUP_readers", "Consumer", false);
+        verify(permissions).deletePermission(CREATED, "old-user", "Consumer");
+        verify(permissions, times(1)).deletePermission(any(NodeRef.class), anyString(), anyString());
     }
 }

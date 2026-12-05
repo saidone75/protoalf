@@ -96,4 +96,24 @@ public class NodeArchiveServiceClient {
     public long purgeAllArchivedNodes() {
         return support.call(stub, s -> s.purgeAllArchivedNodes(PurgeAllArchivedNodesRequest.getDefaultInstance()).getPurged());
     }
+    /** Reads one projected archive page. */
+    public ListArchivedNodesResponse listArchivedNodes(ListArchivedNodesRequest request) {
+        return support.call(stub, authenticated -> authenticated.listArchivedNodes(request));
+    }
+
+    /** Reads one archived node. */
+    public Node getArchivedNode(ArchivedNodeRequest request) {
+        return support.call(stub, authenticated -> authenticated.getArchivedNode(request));
+    }
+
+    /** Restores an archived node in one application-level submission. */
+    public Node restoreArchivedNode(ArchivedNodeRequest request) {
+        return support.callOnce(stub, authenticated -> authenticated.restoreArchivedNode(request));
+    }
+
+    /** Permanently deletes an archived node once. */
+    public void purgeArchivedNodeOnce(String nodeRef) {
+        support.callOnce(stub, authenticated -> authenticated.purgeArchivedNode(
+                PurgeArchivedNodeRequest.newBuilder().setNodeRef(nodeRef).build()));
+    }
 }

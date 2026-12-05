@@ -96,6 +96,16 @@ final class NodeMapper {
         return listing(NodeFields.FULL);
     }
 
+    /** Projects a frozen node without resolving a live parent. */
+    Node mapVersion(NodeRef frozen, NodeFields fields) {
+        val type = fields.needsType() ? nodes.getType(frozen) : null;
+        val properties = fields.name() || fields.properties() || fields.metadata()
+                ? nodes.getProperties(frozen) : Map.<QName, Serializable>of();
+        val result = snapshotBuilder(frozen, type, properties, null, fields);
+        addMetadata(result, frozen, type, properties, fields, new NodeReadMetadata(services));
+        return result.build();
+    }
+
     /** Creates a request-local projected mapper without sharing permission decisions across requests. */
     Listing listing(NodeFields fields) {
         return new Listing(fields);

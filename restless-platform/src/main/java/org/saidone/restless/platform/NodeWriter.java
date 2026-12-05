@@ -18,12 +18,17 @@
 
 package org.saidone.restless.platform;
 
+import org.saidone.restless.api.PermissionUpdate;
+import org.alfresco.service.cmr.security.AccessPermission;
+import org.alfresco.service.cmr.security.PermissionService;
+import org.alfresco.service.cmr.security.AccessStatus;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.alfresco.model.ContentModel;
+import org.alfresco.repo.site.SiteModel;
 import org.alfresco.repo.security.authentication.AuthenticationUtil;
 import org.alfresco.repo.security.permissions.AccessDeniedException;
 import org.alfresco.service.ServiceRegistry;
@@ -44,6 +49,7 @@ import org.saidone.restless.api.PropertyValue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
+import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -663,5 +669,56 @@ final class NodeWriter {
          * @throws FileNotFoundException if a source or parent folder required by the operation is missing
          */
         FileInfo run() throws FileNotFoundException;
+    }
+    /** Replaces explicitly supplied direct ACLs and optionally changes inheritance. */
+    void updatePermissions(NodeRef ref, PermissionUpdate request) {
+        val permissions = services.getPermissionService();
+        if (permissions.hasPermission(ref, PermissionService.CHANGE_PERMISSIONS) != AccessStatus.ALLOWED)
+            throw new AccessDeniedException("The caller cannot change permissions on this node");
+        if (!request.getReplaceLocal() && request.getEntriesCount() != 0)
+            throw new IllegalArgumentException("Direct entries require ACL replacement");
+
+        val requested = new LinkedHashMap<Map.Entry<String, String>, AccessStatus>();
+        for (val entry : request.getEntriesList()) {
+            val authority = entry.getAuthority();
+            val name = entry.getName();
+            if (authority.isBlank() || name.isBlank())
+                throw new IllegalArgumentException("Permission authority and name are required");
+            if (!PermissionService.ALL_AUTHORITIES.equals(authority) && !services.getAuthorityService().authorityExists(authority))
+                throw new IllegalArgumentException("Unknown permission authority");
+            val status = entry.getStatus().isEmpty() ? AccessStatus.ALLOWED : AccessStatus.valueOf(entry.getStatus());
+            if (status != AccessStatus.ALLOWED && status != AccessStatus.DENIED)
+                throw new IllegalArgumentException("Permissions must be ALLOWED or DENIED");
+            if (requested.putIfAbsent(Map.entry(authority, name), status) != null)
+                throw new IllegalArgumentException("Duplicate direct permission");
+        }
+
+        if (request.hasInherit() && !request.getInherit() && !request.getReplaceLocal()) {
+            val sites = services.getSiteService();
+            val site = sites.getSite(ref);
+            if (site != null) {
+                val manager = String.format("%s_%s", sites.getSiteGroup(site.getShortName()), SiteModel.SITE_MANAGER);
+                permissions.setPermission(ref, manager, SiteModel.SITE_MANAGER, true);
+            }
+        }
+        if (request.hasInherit() && permissions.getInheritParentPermissions(ref) != request.getInherit())
+            permissions.setInheritParentPermissions(ref, request.getInherit());
+        if (!request.getReplaceLocal()) return;
+
+        val existing = new HashMap<Map.Entry<String, String>, AccessPermission>();
+        for (val entry : permissions.getAllSetPermissions(ref))
+            if (entry.isSetDirectly())
+                existing.put(Map.entry(entry.getAuthority(), entry.getPermission()), entry);
+        requested.forEach((key, status) -> {
+            val current = existing.remove(key);
+            if (current == null || current.getAccessStatus() != status) {
+                try {
+                    permissions.setPermission(ref, key.getKey(), key.getValue(), status == AccessStatus.ALLOWED);
+                } catch (UnsupportedOperationException e) {
+                    throw new IllegalArgumentException("Unknown repository permission", e);
+                }
+            }
+        });
+        existing.keySet().forEach(key -> permissions.deletePermission(ref, key.getKey(), key.getValue()));
     }
 }

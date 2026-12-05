@@ -24,6 +24,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.alfresco.authentication.handler.AuthenticationApiClient;
 import org.alfresco.core.handler.NodesApiClient;
+import org.alfresco.core.handler.TrashcanApiClient;
+import org.alfresco.core.handler.VersionsApiClient;
+import org.saidone.restless.client.NodeArchiveServiceClient;
+import org.saidone.restless.client.VersionServiceClient;
 import org.alfresco.core.handler.GroupsApiClient;
 import org.alfresco.search.handler.SearchApiClient;
 import org.saidone.restless.client.SearchServiceClient;
@@ -41,6 +45,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.PriorityOrdered;
 import org.springframework.util.ClassUtils;
 
 import java.lang.reflect.InvocationHandler;
@@ -51,9 +56,9 @@ import java.lang.reflect.Proxy;
  * Opt-in replacement of SDK API clients, preserving bean names, qualifiers and primary metadata.
  *
  * <p>Set {@code restless.sdk.enabled=true} and supply the shared gRPC clients for the SDK APIs in use.
-* Node and ticket adapters require their corresponding clients. Person, group and search adapters are
-* installed when their matching clients are available. Unsupported operations and SDK clients return
-* Feign 501 errors. Repository calls use the identity supplied by the shared gRPC clients.
+ * Node and ticket adapters require their corresponding clients. Person, group, search, version and trashcan adapters are
+ * installed when their matching clients are available. Unsupported operations and SDK clients return
+ * Feign 501 errors. Repository calls use the identity supplied by the shared gRPC clients.
  */
 @AutoConfiguration(afterName = "org.alfresco.rest.sdk.config.AlfrescoRestApiAutoConfiguration")
 @ConditionalOnClass(NodesApiClient.class)
@@ -62,15 +67,17 @@ public class RestlessSdkAutoConfiguration {
 
     /** Providers defer client creation until the regular SDK bean is post-processed. */
     @Bean
-    static BeanPostProcessor restlessSdkNodesApiPostProcessor(ObjectProvider<NodeServiceClient> nodes,
+    static SdkClientPostProcessor restlessSdkNodesApiPostProcessor(ObjectProvider<NodeServiceClient> nodes,
             ObjectProvider<FileFolderServiceClient> files, ObjectProvider<ContentServiceClient> contents,
             ObjectProvider<AuthenticationServiceClient> authentication,
             ObjectProvider<PersonServiceClient> people,
             ObjectProvider<GroupServiceClient> groups,
             ObjectProvider<SearchServiceClient> searches,
+            ObjectProvider<VersionServiceClient> versions,
+            ObjectProvider<NodeArchiveServiceClient> archive,
             @Qualifier("restlessSdkAuthenticationTickets") ObjectProvider<TicketProvider> authenticationTickets,
             @Qualifier("restlessSdkErrorDecoder") ObjectProvider<ErrorDecoder> decoder) {
-        return new BeanPostProcessor() {
+        return new SdkClientPostProcessor() {
 
             @Override public Object postProcessAfterInitialization(Object bean, String beanName) {
                 if (bean instanceof NodesApiClient && !(bean instanceof GrpcNodesApi))
@@ -92,7 +99,17 @@ public class RestlessSdkAutoConfiguration {
                     if (search != null)
                         return new GrpcSearchApi(search, decoder.getIfAvailable());
                 }
-                if (bean instanceof GrpcSearchApi || bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || bean instanceof GrpcPeopleApi || bean instanceof GrpcGroupsApi || Proxy.isProxyClass(bean.getClass())
+                if (bean instanceof VersionsApiClient && !(bean instanceof GrpcVersionsApi)) {
+                    val versionClient = versions.getIfAvailable();
+                    if (versionClient != null)
+                        return new GrpcVersionsApi(versionClient, contents.getIfAvailable(), decoder.getIfAvailable());
+                }
+                if (bean instanceof TrashcanApiClient && !(bean instanceof GrpcTrashcanApi)) {
+                    val archiveClient = archive.getIfAvailable();
+                    if (archiveClient != null)
+                        return new GrpcTrashcanApi(archiveClient, decoder.getIfAvailable());
+                }
+                if (bean instanceof GrpcVersionsApi || bean instanceof GrpcTrashcanApi || bean instanceof GrpcSearchApi || bean instanceof GrpcNodesApi || bean instanceof GrpcAuthenticationApi || bean instanceof GrpcPeopleApi || bean instanceof GrpcGroupsApi || Proxy.isProxyClass(bean.getClass())
                         && Proxy.getInvocationHandler(bean) instanceof UnsupportedSdkClient)
                     return bean;
                 val interfaces = ClassUtils.getAllInterfacesForClassAsSet(bean.getClass()).stream()
@@ -104,6 +121,14 @@ public class RestlessSdkAutoConfiguration {
                 return bean;
             }
         };
+    }
+
+    /** Replaces Feign targets before Spring applies application advisors to them. */
+    abstract static class SdkClientPostProcessor implements BeanPostProcessor, PriorityOrdered {
+
+        @Override public int getOrder() {
+            return HIGHEST_PRECEDENCE;
+        }
     }
 
     private static final class UnsupportedSdkClient implements InvocationHandler {

@@ -288,4 +288,8 @@ public class NodeServiceClient {
         return support.callOnce(stub, s -> s.updateNodeProjected(request));
     }
 
+    /** Submits the combined ACL and node mutation once. */
+    public Node updateNodePermissions(UpdateNodeRequest request) {
+        return support.callOnce(stub, authenticated -> authenticated.updateNodePermissions(request));
+    }
 }

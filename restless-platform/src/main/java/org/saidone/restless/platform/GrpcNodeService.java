@@ -283,9 +283,26 @@ public final class GrpcNodeService extends NodeServiceGrpc.NodeServiceImplBase {
     /** Applies the mutation and projects its result in the same transaction. */
     @Override public void updateNodeProjected(UpdateNodeRequest request, StreamObserver<Node> observer) {
         support.write(observer, () -> {
+            if (request.hasPermissions())
+                throw Status.INVALID_ARGUMENT.withDescription("Use UpdateNodePermissions for ACL updates").asRuntimeException();
             val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
             return mapper.map(writer.update(support.ref(request.getNodeRef()), request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(), request.getRemoveAspectsList(),
                     request.hasAspectReplacement() ? request.getAspectReplacement().getNamesList() : null), fields);
+        });
+    }
+    /** Updates local permissions, inheritance and any accompanying metadata changes atomically. */
+    @Override public void updateNodePermissions(UpdateNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            if (!request.hasPermissions())
+                throw Status.INVALID_ARGUMENT.asRuntimeException();
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
+            val ref = support.ref(request.getNodeRef());
+            if (!request.getName().isEmpty() || !request.getType().isEmpty() || request.getPropertiesCount() != 0
+                    || request.getAddAspectsCount() != 0 || request.getRemoveAspectsCount() != 0 || request.hasAspectReplacement())
+                writer.update(ref, request.getName(), request.getType(), request.getPropertiesMap(), request.getAddAspectsList(),
+                        request.getRemoveAspectsList(), request.hasAspectReplacement() ? request.getAspectReplacement().getNamesList() : null);
+            writer.updatePermissions(ref, request.getPermissions());
+            return mapper.map(ref, fields);
         });
     }
 }

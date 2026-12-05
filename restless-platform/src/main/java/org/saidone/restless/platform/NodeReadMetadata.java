@@ -81,6 +81,15 @@ final class NodeReadMetadata {
      */
     NodeMetadata map(NodeRef ref, QName type, Map<QName, Serializable> properties, boolean basic, Set<String> options) {
         val metadata = basic ? basicMetadata(ref, type, properties) : NodeMetadata.newBuilder();
+        if ((basic || options.contains("metadata.archive")) && StoreRef.STORE_REF_ARCHIVE_SPACESSTORE.equals(ref.getStoreRef())) {
+            val archive = basic ? properties : services.getNodeService().getProperties(ref);
+            val date = archive.get(ContentModel.PROP_ARCHIVED_DATE);
+            if (date instanceof Date)
+                metadata.setArchivedMillis(((Date) date).getTime());
+            val archivedBy = user(archive.get(ContentModel.PROP_ARCHIVED_BY), new HashMap<>());
+            if (archivedBy != null)
+                metadata.setArchivedBy(archivedBy);
+        }
         if (options.contains("metadata.is_link"))
             metadata.setIsLink(services.getDictionaryService().isSubClass(type, ContentModel.TYPE_LINK));
         if (options.contains("metadata.is_locked"))

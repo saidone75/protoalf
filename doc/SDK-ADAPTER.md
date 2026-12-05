@@ -18,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # Alfresco SDK adapter
 
-`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi`, `GroupsApi` and `SearchApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
+`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi`, `GroupsApi`, `SearchApi`, `VersionsApi` and `TrashcanApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
@@ -30,7 +30,7 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `getNodeContent` | Single-use Resource with MIME type, length, disposition and Last-Modified when available. Supports one byte range (206 or Feign 416), If-Modified-Since (304) and inline preview for selected MIME types. |
 | `updateNodeContent` | Streams the SDK byte array to replace existing content. Major version, version comment and rename options return 501. Requires a platform with ReplaceContent. |
 | `createNode` | Creates a file or folder with a name, type, optional aspects and scalar/list properties. Returns 201. |
-| `updateNode` | Renames, changes type or merges supported properties. Aspect replacement and ACL changes return 501. |
+| `updateNode` | Renames, changes type or merges supported properties. Supports aspect replacement and updates to direct ACLs and inheritance. |
 | `copyNode`, `moveNode` | Copy or move to the supplied parent with an optional new name. Return 201 and 200 respectively. |
 | `lockNode`, `unlockNode` | Native repository locking with SDK lock type, lifetime and expiration options |
 | `checkoutNode`, `cancelCheckoutNode` | Native checkout returning the working copy and cancellation returning the original node |
@@ -39,11 +39,13 @@ This is an initial, partial implementation. **Unsupported operations and options
 | `PeopleApi.getPerson` | Native person lookup by ID or `-me-`, including `capabilities.isAdmin` and flat field selection |
 | `GroupsApi.listGroupMembershipsForPerson` | Native person group lookup with pagination, sorting, filters, selected fields and optional `parentIds` and `zones` |
 | `SearchApi.search` | Workspace AFTS/CMIS queries with pagination, hit scores, selected node fields and supported AFTS sorts |
+| `VersionsApi.listVersionHistory`, `getVersion`, `getVersionContent` | Projected frozen history, lookup by label and streamed version content |
+| `TrashcanApi.listDeletedNodes`, `getDeletedNode`, `restoreDeletedNode`, `deleteDeletedNode` | Caller-scoped listing, archived metadata, restore to the original location and permanent purge |
 | Other SDK API clients in opt-in Spring mode | 501, without calling the original Feign target |
 
 SDK downloads support closed, open-ended and suffix byte ranges. Multipart ranges return 416. The platform resolves the range against the download size and streams only the selected bytes. It seeks directly when the content channel supports positioning and skips locally otherwise. Range requests require a platform that confirms the range in the download header. Older platforms yield 501 for range requests. Conditional requests require a platform that supplies the optional modification timestamp in the download header. Inline preview is limited to PDF, plain text, JPEG, PNG, GIF and WebP. Other MIME types use attachment disposition. Close the Resource stream after use.
 
-Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Creation supports auto-rename and updates can replace the aspect list. Version settings, ACL changes and associations on writes remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
+Projected mutations require an updated platform. The dedicated RPCs apply changes and build the selected response in one transaction. Creation supports auto-rename and updates can replace the aspect list. Version settings and associations on writes remain unsupported. Property writes currently accept JSON strings, booleans, finite numbers, nulls and lists of these values. The repository validates them against its dictionary. Dictionary-specific conversions remain follow-up work.
 
 ## Node read representations
 
@@ -103,7 +105,16 @@ Configure a `GroupServiceClient` Spring bean with the shared gRPC channel, ticke
 
 Select flat fields or include `parentIds` and `zones`. Includes for `description` and `hasSubgroups` and the other `GroupsApi` operations return 501.
 
+## Alfresco Node Processor
+
+Node Processor calls against Alfresco SDK 7.3.3 use the shared node, file/folder, search, archive, version and content clients. Add `NodeArchiveServiceClient` and `VersionServiceClient` Spring beans with the same channel, ticket provider and deadline. `ContentServiceClient` also serves historical content downloads. Deploy a platform with the new archive, version and permission RPCs.
+
+`NodesApi.updateNode` uses a single mutation when the body includes direct permissions or inheritance. An explicit local list replaces the direct ACL; an empty list clears it, and an omitted list preserves it. Alfresco's secured permission service enforces authorization. The processor's workspace search field list is accepted; version and archive fields are absent from ordinary workspace hits.
+
+Restoring a deleted node to an alternate destination and rendition operations remain unsupported. The archive service uses Alfresco's original-location restore behavior.
+
 ## Search
+
 
 Register a `SearchServiceClient` Spring bean with the shared channel, ticket provider and deadline, or construct `new GrpcSearchApi(search)`. Deploy a platform with gRPC search score support for default SDK results. The adapter runs the query as the user identified by the shared ticket.
 

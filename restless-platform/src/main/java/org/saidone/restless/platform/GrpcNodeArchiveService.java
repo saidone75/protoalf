@@ -18,12 +18,15 @@
 
 package org.saidone.restless.platform;
 
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import lombok.val;
 import org.alfresco.query.PagingRequest;
 import org.alfresco.repo.node.archive.ArchivedNodesCannedQueryBuilder;
 import org.alfresco.repo.node.archive.NodeArchiveService;
 import org.alfresco.service.ServiceRegistry;
+import org.alfresco.service.cmr.security.AccessStatus;
+import org.alfresco.service.cmr.security.PermissionService;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
 import org.saidone.restless.api.*;
@@ -51,6 +54,7 @@ public final class GrpcNodeArchiveService extends NodeArchiveServiceGrpc.NodeArc
      * Alfresco archive service used for listing and purging archived nodes.
      */
     private final NodeArchiveService archive;
+    private final ServiceRegistry services;
 
     /**
      * Shared caller-context, transaction, reference-resolution and error-mapping helper.
@@ -70,6 +74,7 @@ public final class GrpcNodeArchiveService extends NodeArchiveServiceGrpc.NodeArc
      */
     public GrpcNodeArchiveService(ServiceRegistry services, NodeArchiveService archive) {
         this.archive = archive;
+        this.services = services;
         this.support = new GrpcServiceSupport(services);
         this.mapper = new NodeMapper(services);
     }
@@ -89,9 +94,49 @@ public final class GrpcNodeArchiveService extends NodeArchiveServiceGrpc.NodeArc
             val page = archive.listArchivedNodes(query(request.getFilter(), paging));
             val total = page.getTotalResultCount();
             val response = ListArchivedNodesResponse.newBuilder().setHasMoreItems(page.hasMoreItems()).setTotalItems(total == null || total.getFirst() == null ? -1 : total.getFirst());
-            for (val ref : page.getPage()) response.addEntries(mapper.map(ref));
+            val fields = request.hasFields() ? NodeFields.from(request.getFields()) : null;
+            for (val ref : page.getPage())
+                response.addEntries(fields == null ? mapper.map(ref) : mapper.map(ref, fields));
             return response.build();
         });
+    }
+
+    /** Reads an archived node through the caller's secured repository services. */
+    @Override public void getArchivedNode(ArchivedNodeRequest request, StreamObserver<Node> observer) {
+        support.execute(observer, () -> {
+            val ref = existingArchive(request.getNodeRef());
+            if (services.getPermissionService().hasPermission(ref, PermissionService.READ_PROPERTIES) != AccessStatus.ALLOWED)
+                throw Status.PERMISSION_DENIED.asRuntimeException();
+            return mapper.map(ref, NodeFields.writeResponse(request.hasFields() ? request.getFields() : null));
+        });
+    }
+
+    /** Restores an archived node to its original location using Alfresco's archive service. */
+    @Override public void restoreArchivedNode(ArchivedNodeRequest request, StreamObserver<Node> observer) {
+        support.write(observer, () -> {
+            val fields = NodeFields.writeResponse(request.hasFields() ? request.getFields() : null);
+            val result = archive.restoreArchivedNode(existingArchive(request.getNodeRef()));
+            switch (result.getStatus()) {
+                case SUCCESS:
+                    return mapper.map(result.getRestoredNodeRef(), fields);
+                case FAILURE_PERMISSION:
+                    throw Status.PERMISSION_DENIED.asRuntimeException();
+                case FAILURE_DUPLICATE_CHILD_NODE_NAME:
+                    throw Status.ALREADY_EXISTS.asRuntimeException();
+                case FAILURE_INVALID_ARCHIVE_NODE:
+                case FAILURE_INVALID_PARENT:
+                    throw Status.NOT_FOUND.asRuntimeException();
+                default:
+                    throw Status.FAILED_PRECONDITION.asRuntimeException();
+            }
+        });
+    }
+
+    private NodeRef existingArchive(String value) {
+        val ref = archived(value);
+        if (!services.getNodeService().exists(ref))
+            throw Status.NOT_FOUND.asRuntimeException();
+        return ref;
     }
 
     /**

@@ -33,6 +33,8 @@ import org.alfresco.core.model.NodeBodyCopy;
 import org.alfresco.core.model.NodeBodyMove;
 import org.saidone.restless.api.CreateNodeRequest;
 import org.saidone.restless.api.UpdateNodeRequest;
+import org.saidone.restless.api.PermissionUpdate;
+import org.saidone.restless.api.NodePermission;
 import org.saidone.restless.api.CopyNodeRequest;
 import org.saidone.restless.api.MoveNodeRequest;
 import org.alfresco.core.model.NodeChildAssociation;
@@ -44,21 +46,13 @@ import org.alfresco.core.model.Pagination;
 import org.saidone.restless.client.FileFolderServiceClient;
 import org.saidone.restless.client.NodeServiceClient;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.InputStreamResource;
 import org.saidone.restless.client.ContentServiceClient;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Set;
 import java.util.Locale;
 
 import java.util.List;
@@ -70,7 +64,7 @@ import java.util.function.Supplier;
  * The caller owns the clients, tickets and channels.
  */
 @AllArgsConstructor
-public final class GrpcNodesApi extends UnsupportedNodesApi {
+public class GrpcNodesApi extends UnsupportedNodesApi {
 
     private static final Pattern NODE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|-root-|-my-|-shared-");
 
@@ -219,7 +213,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
      * Updates the name, type, properties or complete aspect list. A request without changes reads the current node.
      *
      * @param nodeId node ID or repository alias
-     * @param body changes to apply; permission changes are unsupported
+     * @param body metadata, aspect and direct ACL changes to apply
      * @param include optional response metadata
      * @param fields response field selection
      * @return the resulting node with HTTP 200
@@ -230,8 +224,6 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         if (body == null || body.getName() != null && body.getName().isBlank()
                 || body.getNodeType() != null && body.getNodeType().isBlank())
             throw SdkErrors.invalid(operation);
-        if (body.getPermissions() != null)
-            throw SdkErrors.notImplemented(operation);
         val selected = new SdkNodeSelection(fields, include, true, operation);
         val request = UpdateNodeRequest.newBuilder().setNodeRef(nodeId).setFields(selected.mask())
                 .putAllProperties(SdkWriteProperties.encode(body.getProperties(), operation));
@@ -241,6 +233,26 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             request.setType(body.getNodeType());
         if (body.getAspectNames() != null)
             request.setAspectReplacement(org.saidone.restless.api.AspectReplacement.newBuilder().addAllNames(body.getAspectNames()));
+        if (body.getPermissions() != null) {
+            val bodyPermissions = body.getPermissions();
+            val permissions = PermissionUpdate.newBuilder();
+            if (bodyPermissions.isIsInheritanceEnabled() != null)
+                permissions.setInherit(bodyPermissions.isIsInheritanceEnabled());
+            if (bodyPermissions.getLocallySet() != null) {
+                permissions.setReplaceLocal(true);
+                for (val entry : bodyPermissions.getLocallySet()) {
+                    if (entry == null || entry.getAuthorityId() == null || entry.getName() == null)
+                        throw SdkErrors.invalid(operation);
+                    val status = entry.getAccessStatus() == null ? "ALLOWED" : entry.getAccessStatus().name();
+                    permissions.addEntries(NodePermission.newBuilder().setAuthority(entry.getAuthorityId())
+                            .setName(entry.getName()).setStatus(status));
+                }
+            }
+            if (permissions.hasInherit() || permissions.getReplaceLocal())
+                request.setPermissions(permissions);
+        }
+        if (request.hasPermissions())
+            return mutation(() -> SdkNodeMapper.map(new Node(), nodes.updateNodePermissions(request.build()), selected, true, operation), operation, 200);
         if (request.getName().isEmpty() && request.getType().isEmpty() && request.getPropertiesCount() == 0
                 && !request.hasAspectReplacement())
             return getNode(nodeId, include, null, fields);
@@ -380,50 +392,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
             val selected = new SdkNodeSelection(List.of("name"), null, true, operation);
             val snapshot = nodes.getNode(nodeId, selected.mask());
             val download = contents.openDownload(nodeId, range == null ? null : SdkContentRange.parse(range));
-            val stream = download.stream();
-            boolean handedOff = false;
-            try {
-                val headers = new HttpHeaders();
-                val info = download.info();
-                val size = info.getSize();
-                val modified = info.hasModifiedMillis()
-                        ? Instant.ofEpochMilli(info.getModifiedMillis()).truncatedTo(ChronoUnit.SECONDS) : null;
-                if (modified != null)
-                    headers.setLastModified(modified.toEpochMilli());
-                if (ifModifiedSince != null && modified == null)
-                    throw SdkErrors.notImplemented(operation);
-                if (ifModifiedSince != null && !modified.isAfter(ifModifiedSince.toInstant()))
-                    return ResponseEntity.status(304).headers(headers).build();
-
-                val type = contentType(download.info().getMimetype());
-                val inline = Boolean.FALSE.equals(attachment) && previewable(type);
-                val disposition = inline ? ContentDisposition.inline() : ContentDisposition.attachment();
-                headers.setContentDisposition(disposition.filename(snapshot.getName(), StandardCharsets.UTF_8).build());
-                headers.setContentType(type);
-                headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
-
-                ResponseEntity<Resource> response;
-                if (range == null) {
-                    if (size >= 0)
-                        headers.setContentLength(size);
-                    response = ResponseEntity.ok().headers(headers).body(new InputStreamResource(stream));
-                } else {
-                    if (!info.hasRangeLength())
-                        throw SdkErrors.notImplemented(operation);
-                    val length = info.getRangeLength();
-                    if (length == 0)
-                        throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? String.format("bytes */%s", size) : null, errorDecoder);
-                    val start = info.getRangeOffset();
-                    headers.set(HttpHeaders.CONTENT_RANGE, String.format("bytes %s-%s/%s", start, start + length - 1, size));
-                    headers.setContentLength(length);
-                    response = ResponseEntity.status(206).headers(headers).body(new InputStreamResource(stream));
-                }
-                handedOff = true;
-                return response;
-            } finally {
-                if (!handedOff)
-                    stream.close();
-            }
+            return SdkContentDownload.response(download, snapshot.getName(), attachment, ifModifiedSince, range, operation, errorDecoder);
         } catch (StatusRuntimeException e) {
             throw SdkErrors.from(operation, e, errorDecoder);
         } catch (IOException e) {
@@ -449,19 +418,6 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
         }
     }
 
-    private static final Set<String> PREVIEW_TYPES = Set.of("application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp", "text/plain");
-
-    private static boolean previewable(MediaType type) {
-        return PREVIEW_TYPES.contains(String.format("%s/%s", type.getType(), type.getSubtype()).toLowerCase(Locale.ROOT));
-    }
-
-    private static MediaType contentType(String mimetype) {
-        try {
-            return mimetype.isBlank() ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(mimetype);
-        } catch (IllegalArgumentException e) {
-            return MediaType.APPLICATION_OCTET_STREAM;
-        }
-    }
 
     private static void validateId(String id, String operation) {
         if (id == null || !NODE_ID.matcher(id).matches())

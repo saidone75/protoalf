@@ -34,7 +34,7 @@ final class SdkNodeSelection {
     private static final java.util.Map<String, String> OPTIONAL = java.util.Map.of(
             "isLink", "is_link", "isLocked", "is_locked", "isFavorite", "is_favorite",
             "path", "path", "permissions", "permissions", "allowableOperations", "allowable_operations",
-            "definition", "definition", "association", "association");
+            "definition", "definition", "association", "association", "archivedAt", "archive", "archivedByUser", "archive");
     private static final Set<String> UNSUPPORTED = Set.of("isDirectLinkEnabled");
     final Set<String> fields;
     final Set<String> includes;
@@ -43,6 +43,7 @@ final class SdkNodeSelection {
 
     SdkNodeSelection(List<String> fields, List<String> include, boolean single, String operation) {
         includes = tokens(include, operation);
+        if (includes.remove("aspects")) includes.add("aspectNames");
         for (val item : includes)
             if (!OPTIONAL.containsKey(item) && !item.equals("properties") && !item.equals("aspectNames") && !item.matches("[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*"))
                 throw SdkErrors.notImplemented(operation);

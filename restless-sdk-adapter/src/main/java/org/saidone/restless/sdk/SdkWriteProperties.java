@@ -23,6 +23,7 @@ import lombok.val;
 import org.saidone.restless.api.Property;
 import org.saidone.restless.api.PropertyValue;
 
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,8 @@ final class SdkWriteProperties {
         val result = PropertyValue.newBuilder();
         if (value == null)
             return result.setNullValue(true).build();
+        if (value instanceof Date timestamp)
+            return result.setTimestampMillis(timestamp.getTime()).build();
         if (value instanceof String text)
             return result.setStringValue(text).build();
         if (value instanceof Boolean flag)

@@ -36,7 +36,7 @@ class NodeFields {
 
     private static final Set<String> PATHS = Set.of("node_ref", "name", "type", "aspects", "properties", "parent_ref", "metadata",
             "metadata.is_link", "metadata.is_locked", "metadata.is_favorite", "metadata.path",
-            "metadata.permissions", "metadata.allowable_operations", "metadata.definition", "metadata.association");
+            "metadata.permissions", "metadata.allowable_operations", "metadata.definition", "metadata.association", "metadata.archive");
     static final NodeFields FULL = new NodeFields(true, true, true, true, true, false, Set.of());
     static final NodeFields DEFAULT = new NodeFields(true, true, false, true, false, false, Set.of());
 

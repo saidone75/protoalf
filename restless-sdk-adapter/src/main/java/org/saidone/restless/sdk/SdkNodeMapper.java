@@ -21,6 +21,7 @@ package org.saidone.restless.sdk;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.alfresco.core.model.ContentInfo;
+import org.alfresco.core.model.DeletedNode;
 import org.alfresco.core.model.Node;
 import org.alfresco.core.model.UserInfo;
 import org.saidone.restless.api.NodeUser;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -57,6 +59,12 @@ final class SdkNodeMapper {
         if (!selection.needsMetadata()) return target;
         if (!node.hasMetadata()) throw SdkErrors.notImplemented(operation); // Do not fake a full response from an older server.
         val metadata = node.getMetadata();
+        if (target instanceof DeletedNode deleted) {
+            if (selection.selected("archivedAt") && metadata.hasArchivedMillis())
+                deleted.setArchivedAt(date(metadata.getArchivedMillis()));
+            if (selection.selected("archivedByUser") && metadata.hasArchivedBy())
+                deleted.setArchivedByUser(user(metadata.getArchivedBy()));
+        }
         if (selection.selected("isLink") && metadata.hasIsLink()) target.setIsLink(metadata.getIsLink());
         if (selection.selected("isLocked") && metadata.hasIsLocked()) target.setIsLocked(metadata.getIsLocked());
         if (selection.selected("isFavorite") && metadata.hasIsFavorite()) target.setIsFavorite(metadata.getIsFavorite());
@@ -125,8 +133,8 @@ final class SdkNodeMapper {
             if (!metadata.getMimetypeName().isEmpty()) value.mimeTypeName(metadata.getMimetypeName());
             target.setContent(value);
         }
-        if (selection.selected("aspectNames") && selection.aspects && metadata.getAspectsCount() > 0)
-            target.setAspectNames(metadata.getAspectsList());
+        if (selection.selected("aspectNames") && selection.aspects)
+            target.setAspectNames(new ArrayList<>(metadata.getAspectsList()));
         if (selection.selected("properties") && selection.properties) {
             val properties = new LinkedHashMap<String, Object>();
             metadata.getPropertiesMap().forEach((name, value) -> {
@@ -146,7 +154,12 @@ final class SdkNodeMapper {
     private static OffsetDateTime date(long millis) { return Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC); }
     private static UserInfo user(NodeUser value) { return new UserInfo().id(value.getId()).displayName(value.getDisplayName()); }
     private static Object property(Property value, String operation) {
-        if (value.getMultiValued()) return value.getValuesList().stream().map(item -> scalar(item, operation)).toList();
+                if (value.getMultiValued()) {
+            val items = new ArrayList<Object>(value.getValuesCount());
+            for (val item : value.getValuesList())
+                items.add(scalar(item, operation));
+            return items;
+        }
         return value.getValuesCount() == 0 ? null : scalar(value.getValues(0), operation);
     }
     private static Object scalar(PropertyValue value, String operation) {

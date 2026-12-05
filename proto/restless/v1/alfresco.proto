@@ -93,10 +93,13 @@ service NodeService {
  // Convenience extensions: snapshot and atomic metadata update across several Alfresco operations.
  rpc GetNode(GetNodeRequest) returns (Node);
  rpc UpdateNode(UpdateNodeRequest) returns (Node);
+ rpc UpdateNodePermissions(UpdateNodeRequest) returns (Node);
  rpc UpdateNodeProjected(UpdateNodeRequest) returns (Node);
 }
 
 service NodeArchiveService {
+ rpc GetArchivedNode(ArchivedNodeRequest) returns (Node);
+ rpc RestoreArchivedNode(ArchivedNodeRequest) returns (Node);
  rpc ListArchivedNodes(ListArchivedNodesRequest) returns (ListArchivedNodesResponse);
  rpc PurgeArchivedNode(PurgeArchivedNodeRequest) returns (PurgeArchivedNodesResponse);
  // Purges every archived node the caller can list (all of them for an administrator).
@@ -125,6 +128,8 @@ service ContentService {
 }
 
 service VersionService {
+ rpc GetVersion(GetVersionRequest) returns (VersionInfo);
+ rpc ListVersionPage(ListVersionPageRequest) returns (VersionPage);
  rpc GetVersionHistory(ListVersionsRequest) returns (ListVersionsResponse);
 }
 
@@ -171,6 +176,7 @@ message NodeMetadata {
  repeated string allowable_operations = 18;
  NodeDefinition definition = 19;
  NodeChildLink association = 20;
+ optional int64 archived_millis = 21; NodeUser archived_by = 22;
 }
 
 message NodeChildLink { string type = 1; bool primary = 2; }
@@ -186,6 +192,7 @@ message NodePropertyConstraint {
 message NodePathElement { string id = 1; string name = 2; string type = 3; repeated string aspects = 4; }
 message NodePath { string name = 1; optional bool complete = 2; repeated NodePathElement elements = 3; }
 message NodePermission { string authority = 1; string name = 2; string status = 3; bool local = 4; }
+message PermissionUpdate { optional bool inherit = 1; bool replace_local = 2; repeated NodePermission entries = 3; }
 message NodePermissions { bool inherits = 1; repeated NodePermission entries = 2; repeated string settable = 3; }
 
 // AuthenticationService
@@ -208,12 +215,13 @@ message LockNodeRequest {
 message GetNodeRequest { string node_ref = 1; google.protobuf.FieldMask fields = 2; string relative_path = 3; }
 // Write fields omitted: REST metadata, name, type and readable parent. Empty: node_ref only.
 message AspectReplacement { repeated string names = 1; }
-message UpdateNodeRequest { reserved 3, 5; reserved "property_values"; string node_ref = 1; string name = 2; string type = 4; repeated string add_aspects = 6; repeated string remove_aspects = 7; map<string, Property> properties = 8; google.protobuf.FieldMask fields = 9; AspectReplacement aspect_replacement = 10; }
+message UpdateNodeRequest { reserved 3, 5; reserved "property_values"; string node_ref = 1; string name = 2; string type = 4; repeated string add_aspects = 6; repeated string remove_aspects = 7; map<string, Property> properties = 8; google.protobuf.FieldMask fields = 9; AspectReplacement aspect_replacement = 10; PermissionUpdate permissions = 11; }
 message DeleteNodeRequest { string node_ref = 1; bool permanent = 2; }
 message DeleteNodeResponse { }
 
 // NodeArchiveService
-message ListArchivedNodesRequest { string filter = 1; int32 skip_count = 2; int32 max_items = 3; }
+message ArchivedNodeRequest { string node_ref = 1; google.protobuf.FieldMask fields = 2; }
+message ListArchivedNodesRequest { string filter = 1; int32 skip_count = 2; int32 max_items = 3; google.protobuf.FieldMask fields = 4; }
 message ListArchivedNodesResponse { repeated Node entries = 1; bool has_more_items = 2; int64 total_items = 3; }
 message PurgeArchivedNodeRequest { string node_ref = 1; }
 message PurgeAllArchivedNodesRequest { }
@@ -258,6 +266,9 @@ message UploadContentRequest { oneof part { CreateDocumentHeader header = 1; byt
 message CreateDocumentHeader { reserved 4, 7; reserved "property_values"; string parent_ref = 1; string name = 2; string type = 3; string mimetype = 5; string encoding = 6; repeated string aspects = 8; map<string, Property> properties = 9; google.protobuf.FieldMask fields = 10; }
 
 // VersionService
+message GetVersionRequest { string node_ref = 1; string version_label = 2; google.protobuf.FieldMask fields = 3; }
+message ListVersionPageRequest { string node_ref = 1; int32 skip_count = 2; int32 max_items = 3; google.protobuf.FieldMask fields = 4; }
+message VersionPage { repeated VersionInfo versions = 1; bool has_more_items = 2; int64 total_items = 3; }
 message ListVersionsRequest { string node_ref = 1; }
 message ListVersionsResponse { repeated VersionInfo versions = 1; }
 message VersionInfo { string label = 1; string version_ref = 2; bool major = 3; string description = 4; int64 modified_millis = 5; string modifier = 6; Node node = 7; }

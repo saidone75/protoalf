@@ -18,6 +18,7 @@
 
 package org.saidone.restless.platform;
 
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import lombok.val;
 import org.alfresco.service.ServiceRegistry;
@@ -92,8 +93,42 @@ public final class GrpcVersionService extends VersionServiceGrpc.VersionServiceI
      * @return the version label, kind, frozen snapshot and available modification metadata
      */
     private VersionInfo version(Version version) {
+        return version(version, null);
+    }
+
+    /** Returns one version for the requested document and label. */
+    @Override public void getVersion(GetVersionRequest request, StreamObserver<VersionInfo> observer) {
+        support.execute(observer, () -> {
+            if (request.getVersionLabel().isBlank())
+                throw Status.INVALID_ARGUMENT.asRuntimeException();
+            val history = services.getVersionService().getVersionHistory(support.ref(request.getNodeRef()));
+            if (history != null)
+                for (val entry : history.getAllVersions())
+                    if (request.getVersionLabel().equals(entry.getVersionLabel()))
+                        return version(entry, NodeFields.from(request.hasFields() ? request.getFields() : null));
+            throw Status.NOT_FOUND.asRuntimeException();
+        });
+    }
+
+    /** Pages the native history before reading and projecting frozen nodes. */
+    @Override public void listVersionPage(ListVersionPageRequest request, StreamObserver<VersionPage> observer) {
+        support.execute(observer, () -> {
+            val fields = NodeFields.from(request.hasFields() ? request.getFields() : null);
+            val skip = request.getSkipCount();
+            val max = GrpcServiceSupport.pageSize(skip, request.getMaxItems());
+            val history = services.getVersionService().getVersionHistory(support.ref(request.getNodeRef()));
+            if (history == null)
+                return VersionPage.getDefaultInstance();
+            val versions = history.getAllVersions();
+            val page = VersionPage.newBuilder().setTotalItems(versions.size()).setHasMoreItems(skip + max < versions.size());
+            versions.stream().skip(skip).limit(max).forEach(entry -> page.addVersions(version(entry, fields)));
+            return page.build();
+        });
+    }
+
+    private VersionInfo version(Version version, NodeFields fields) {
         val frozen = version.getFrozenStateNodeRef();
-        val info = VersionInfo.newBuilder().setLabel(version.getVersionLabel()).setVersionRef(frozen.toString()).setMajor(version.getVersionType() == VersionType.MAJOR).setNode(mapper.mapVersion(frozen));
+        val info = VersionInfo.newBuilder().setLabel(version.getVersionLabel()).setVersionRef(frozen.toString()).setMajor(version.getVersionType() == VersionType.MAJOR).setNode(fields == null ? mapper.mapVersion(frozen) : mapper.mapVersion(frozen, fields));
         if (version.getDescription() != null)
             info.setDescription(version.getDescription());
         if (version.getFrozenModifiedDate() != null)

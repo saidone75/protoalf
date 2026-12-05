@@ -52,7 +52,8 @@ import java.util.Set;
 public final class GrpcSearchApi implements SearchApiClient {
 
     private static final String OPERATION = "SearchApi#search";
-    private static final Set<String> UNSUPPORTED_NODE_FIELDS = Set.of("permissions", "definition", "association",
+    private static final Set<String> UNSUPPORTED_NODE_FIELDS = Set.of("permissions", "definition", "association");
+    private static final Set<String> NON_WORKSPACE_FIELDS = Set.of(
             "archivedAt", "archivedByUser", "versionLabel", "versionComment");
     // The core and search SDK artifacts generate separate DTOs from the same basic node representation.
     private static final ObjectMapper NODE_JSON = new ObjectMapper().registerModule(new JavaTimeModule())
@@ -94,10 +95,16 @@ public final class GrpcSearchApi implements SearchApiClient {
 
         val fields = SdkNodeSelection.tokens(request.getFields(), OPERATION);
         val includes = SdkNodeSelection.tokens(request.getInclude(), OPERATION);
+        val defaultFields = fields.isEmpty();
+        includes.removeAll(NON_WORKSPACE_FIELDS);
         if (fields.stream().anyMatch(UNSUPPORTED_NODE_FIELDS::contains) || includes.stream().anyMatch(UNSUPPORTED_NODE_FIELDS::contains))
             throw SdkErrors.notImplemented(OPERATION);
         val includeSearch = includes.remove("search");
-        val includeScores = fields.isEmpty() || fields.contains("search") || includeSearch;
+        val includeScores = defaultFields || fields.contains("search") || includeSearch;
+        if (!defaultFields) {
+            fields.removeAll(NON_WORKSPACE_FIELDS);
+            if (fields.isEmpty()) fields.add("search");
+        }
         if (!fields.isEmpty()) fields.addAll(includes);
         val selection = new SdkNodeSelection(List.copyOf(fields), List.copyOf(includes), false, OPERATION);
         val sort = request.getSort() == null ? List.<SortField>of() : request.getSort().stream().map(GrpcSearchApi::sort).toList();

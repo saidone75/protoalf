@@ -76,4 +76,13 @@ public class VersionServiceClient {
     public ListVersionsResponse getVersionHistory(String nodeRef) {
         return support.call(stub, s -> s.getVersionHistory(ListVersionsRequest.newBuilder().setNodeRef(nodeRef).build()));
     }
+    /** Gets a version by label within the history of the specified document. */
+    public VersionInfo getVersion(GetVersionRequest request) {
+        return support.call(stub, authenticated -> authenticated.getVersion(request));
+    }
+
+    /** Reads one projected page of a document's version history. */
+    public VersionPage listVersionPage(ListVersionPageRequest request) {
+        return support.call(stub, authenticated -> authenticated.listVersionPage(request));
+    }
 }

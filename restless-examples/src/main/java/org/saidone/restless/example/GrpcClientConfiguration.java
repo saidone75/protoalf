@@ -24,6 +24,8 @@ import org.saidone.restless.client.AuthenticationServiceClient;
 import org.saidone.restless.client.FileFolderServiceClient;
 import org.saidone.restless.client.ContentServiceClient;
 import org.saidone.restless.client.NodeServiceClient;
+import org.saidone.restless.client.NodeArchiveServiceClient;
+import org.saidone.restless.client.VersionServiceClient;
 import org.saidone.restless.client.GroupServiceClient;
 import org.saidone.restless.client.PersonServiceClient;
 import org.saidone.restless.client.SearchServiceClient;
@@ -72,6 +74,16 @@ class GrpcClientConfiguration {
     @Bean
     GroupServiceClient groupServiceClient(ManagedChannel channel, TicketProvider tickets, AlfrescoConnectionProperties settings) {
         return new GroupServiceClient(channel, tickets, settings.deadline());
+    }
+
+    @Bean
+    VersionServiceClient versionServiceClient(ManagedChannel channel, TicketProvider tickets, AlfrescoConnectionProperties settings) {
+        return new VersionServiceClient(channel, tickets, settings.deadline());
+    }
+
+    @Bean
+    NodeArchiveServiceClient nodeArchiveServiceClient(ManagedChannel channel, TicketProvider tickets, AlfrescoConnectionProperties settings) {
+        return new NodeArchiveServiceClient(channel, tickets, settings.deadline());
     }
 
     @Bean
