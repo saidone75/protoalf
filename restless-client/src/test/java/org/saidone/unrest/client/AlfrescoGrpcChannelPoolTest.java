@@ -102,7 +102,7 @@ class AlfrescoGrpcChannelPoolTest {
                     }
                     if (hold)
                         return;
-                    observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8("" + id + id)).build());
+                    observer.onNext(DownloadContentResponse.newBuilder().setData(ByteString.copyFromUtf8(String.format("%s%s", id, id))).build());
                     if (!holdAfterData)
                         observer.onCompleted();
                 }
@@ -121,7 +121,7 @@ class AlfrescoGrpcChannelPoolTest {
                                 started.countDown();
                                 return;
                             }
-                            observer.onNext(Node.newBuilder().setName("node-" + id).build());
+                            observer.onNext(Node.newBuilder().setName(String.format("node-%s", id)).build());
                             observer.onCompleted();
                         }
                     };

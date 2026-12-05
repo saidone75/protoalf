@@ -206,7 +206,7 @@ public class ContentServiceClient {
                 return !eof;
             } catch (StatusRuntimeException e) {
                 close();
-                throw new IOException("Download failed: " + e.getStatus().getCode(), e);
+                throw new IOException(String.format("Download failed: %s", e.getStatus().getCode()), e);
             } catch (IOException e) {
                 close();
                 throw e;

@@ -1,5 +1,6 @@
 package org.saidone.unrest.client.benchmark;
 
+import lombok.val;
 import com.google.protobuf.Struct;
 
 import java.io.ByteArrayOutputStream;
@@ -38,32 +39,31 @@ final class BenchmarkRestClient implements AutoCloseable {
                 .followRedirects(HttpClient.Redirect.NEVER).executor(executor).build();
     }
     void login(String username, String password) throws Exception {
-        var request = request("/api/-default-/public/authentication/versions/1/tickets")
+        val request = request("/api/-default-/public/authentication/versions/1/tickets")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(BenchmarkJson.print(Map.of("userId", username, "password", password))));
-        var ticket = BenchmarkJson.text(BenchmarkJson.child(json(request), "entry"), "id");
+        val ticket = BenchmarkJson.text(BenchmarkJson.child(json(request), "entry"), "id");
         if (ticket.isBlank()) throw new IOException("REST authentication returned an empty ticket");
-        authorization = "Basic " + Base64.getEncoder().encodeToString(ticket.getBytes(StandardCharsets.UTF_8));
+        authorization = String.format("Basic %s", Base64.getEncoder().encodeToString(ticket.getBytes(StandardCharsets.UTF_8)));
     }
     Struct node(String id) throws Exception {
-        return BenchmarkJson.child(json(request(API + "/nodes/" + path(id) + "?include=properties,aspectNames")), "entry");
+        return BenchmarkJson.child(json(request(String.format("%s/nodes/%s?include=properties,aspectNames", API, path(id)))), "entry");
     }
     Struct list(String folder, int size) throws Exception {
-        return BenchmarkJson.child(json(request(API + "/nodes/" + path(folder)
-                + "/children?skipCount=0&maxItems=" + size + "&orderBy=name%20ASC&include=properties&fields=id,name,properties")), "list");
+        return BenchmarkJson.child(json(request(String.format("%s/nodes/%s/children?skipCount=0&maxItems=%s&orderBy=name%%20ASC&include=properties&fields=id,name,properties", API, path(folder), size))), "list");
     }
     void download(String id, OutputStream sink) throws Exception {
-        transfer(request(API + "/nodes/" + path(id) + "/content").build(), sink);
+        transfer(request(String.format("%s/nodes/%s/content", API, path(id))).build(), sink);
     }
     private HttpRequest.Builder request(String path) {
-        var request = HttpRequest.newBuilder(URI.create(base + path)).timeout(timeout)
+        val request = HttpRequest.newBuilder(URI.create(String.format("%s%s", base, path))).timeout(timeout)
                 .header("Accept-Encoding", "identity");
         if (authorization != null) request.header("Authorization", authorization);
         return request;
     }
     private Struct json(HttpRequest.Builder request) throws Exception {
-        var bytes = new ByteArrayOutputStream();
-        var bounded = new OutputStream() {
+        val bytes = new ByteArrayOutputStream();
+        val bounded = new OutputStream() {
             @Override public void write(int value) throws IOException {
                 if (bytes.size() == 32 * 1024 * 1024) throw new IOException("REST JSON exceeds 32 MiB");
                 bytes.write(value);
@@ -77,12 +77,12 @@ final class BenchmarkRestClient implements AutoCloseable {
         return BenchmarkJson.parse(bytes.toString(StandardCharsets.UTF_8));
     }
     private void transfer(HttpRequest request, OutputStream sink) throws Exception {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        val deadline = System.nanoTime() + timeout.toNanos();
+        val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream body = response.body()) {
             if (response.statusCode() < 200 || response.statusCode() >= 300) throw new HttpStatusException(response.statusCode());
-            var expired = new AtomicBoolean();
-            var guard = timer.schedule(() -> {
+            val expired = new AtomicBoolean();
+            val guard = timer.schedule(() -> {
                 expired.set(true);
                 try { body.close(); } catch (IOException ignored) { }
             }, Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -98,7 +98,7 @@ final class BenchmarkRestClient implements AutoCloseable {
     static String path(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20"); }
     static final class HttpStatusException extends IOException {
         final int status;
-        HttpStatusException(int status) { super("HTTP " + status); this.status = status; }
+        HttpStatusException(int status) { super(String.format("HTTP %s", status)); this.status = status; }
     }
     @Override public void close() { timer.shutdownNow(); executor.shutdownNow(); }
 }

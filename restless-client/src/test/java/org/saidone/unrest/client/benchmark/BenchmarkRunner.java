@@ -1,5 +1,7 @@
 package org.saidone.unrest.client.benchmark;
 
+import lombok.experimental.UtilityClass;
+import lombok.val;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -10,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Closed-loop load generator. Latencies include the operation, not waiting for a worker. */
+@UtilityClass
 final class BenchmarkRunner {
     record Work(long units, long bytes) {}
     @FunctionalInterface interface Operation { Work run(int index) throws Exception; }
@@ -18,11 +21,11 @@ final class BenchmarkRunner {
         long successes() { return samples.stream().filter(s -> s.error == null).count(); }
         Map<String, Object> summary() {
             long[] times = samples.stream().filter(s -> s.error == null).mapToLong(Sample::nanos).sorted().toArray();
-            long units = samples.stream().filter(s -> s.error == null).mapToLong(s -> s.work.units).sum();
-            long bytes = samples.stream().filter(s -> s.error == null).mapToLong(s -> s.work.bytes).sum();
-            var errors = new TreeMap<String, Long>();
+            val units = samples.stream().filter(s -> s.error == null).mapToLong(s -> s.work.units).sum();
+            val bytes = samples.stream().filter(s -> s.error == null).mapToLong(s -> s.work.bytes).sum();
+            val errors = new TreeMap<String, Long>();
             samples.stream().filter(s -> s.error != null).forEach(s -> errors.merge(s.error, 1L, Long::sum));
-            var result = new TreeMap<String, Object>();
+            val result = new TreeMap<String, Object>();
             result.put("attempts", samples.size()); result.put("successes", successes());
             result.put("errors", errors); result.put("elapsedSeconds", seconds);
             result.put("successfulOperationsPerSecond", successes() / seconds);
@@ -44,19 +47,19 @@ final class BenchmarkRunner {
 
     static Result run(int concurrency, int requests, Operation operation) throws Exception {
         if (concurrency < 1 || requests < 1) throw new IllegalArgumentException("Positive worker/request counts required");
-        var samples = new Sample[requests];
-        var next = new AtomicInteger();
-        var ready = new CountDownLatch(concurrency);
-        var start = new CountDownLatch(1);
-        var executor = Executors.newFixedThreadPool(concurrency);
-        var futures = new ArrayList<java.util.concurrent.Future<?>>();
+        val samples = new Sample[requests];
+        val next = new AtomicInteger();
+        val ready = new CountDownLatch(concurrency);
+        val start = new CountDownLatch(1);
+        val executor = Executors.newFixedThreadPool(concurrency);
+        val futures = new ArrayList<java.util.concurrent.Future<?>>();
         try {
             for (int worker = 0; worker < concurrency; worker++) futures.add(executor.submit(() -> {
                 ready.countDown();
                 try {
                     start.await();
                     for (int index = next.getAndIncrement(); index < requests; index = next.getAndIncrement()) {
-                        long before = System.nanoTime();
+                        val before = System.nanoTime();
                         Work work = null;
                         String error = null;
                         try { work = operation.run(index); }
@@ -70,16 +73,16 @@ final class BenchmarkRunner {
                 }
             }));
             ready.await();
-            long before = System.nanoTime();
+            val before = System.nanoTime();
             start.countDown();
-            for (var future : futures) future.get();
+            for (val future : futures) future.get();
             return new Result(Math.max(1, System.nanoTime() - before) / 1e9, List.of(samples));
         } finally { start.countDown(); executor.shutdownNow(); }
     }
 
     static String errorCode(Exception error) {
-        if (error instanceof BenchmarkRestClient.HttpStatusException http) return "HTTP_" + http.status;
-        if (error instanceof io.grpc.StatusRuntimeException grpc) return "GRPC_" + grpc.getStatus().getCode();
+        if (error instanceof BenchmarkRestClient.HttpStatusException http) return String.format("HTTP_%s", http.status);
+        if (error instanceof io.grpc.StatusRuntimeException grpc) return String.format("GRPC_%s", grpc.getStatus().getCode());
         // Do not persist exception messages, URLs, content, credentials or tickets.
         return error.getClass().getSimpleName();
     }

@@ -1,5 +1,6 @@
 package org.saidone.unrest.mcp;
 
+import lombok.val;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -33,7 +34,7 @@ class TypedPropertiesToolsTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        var name = InProcessServerBuilder.generateName();
+        val name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).directExecutor().addService(new NodeServiceGrpc.NodeServiceImplBase() {
             @Override public void updateNode(UpdateNodeRequest request, StreamObserver<Node> observer) {
                 requests.add(request);
@@ -53,7 +54,7 @@ class TypedPropertiesToolsTest {
 
     @Test
     void mcpCallDeserializesTypedScalarsListsAndNulls() {
-        var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(new NodeServiceTools(nodes))
+        val callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(new NodeServiceTools(nodes))
                 .build().getToolCallbacks()).filter(tool -> tool.getToolDefinition().name().equals("alfresco_update_node"))
                 .findFirst().orElseThrow();
         assertThat(callback.getToolDefinition().inputSchema()).contains("multiValued", "values", "integerValue", "nullValue");
@@ -74,17 +75,17 @@ class TypedPropertiesToolsTest {
 
     @Test
     void ambiguousOrMalformedValuesAreRejectedBeforeTheRpc() {
-        var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(new NodeServiceTools(nodes))
+        val callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(new NodeServiceTools(nodes))
                 .build().getToolCallbacks()).filter(tool -> tool.getToolDefinition().name().equals("alfresco_update_node"))
                 .findFirst().orElseThrow();
-        for (var property : new String[] {
+        for (val property : new String[] {
                 "null", "{\"multiValued\":false,\"values\":[]}",
                 "{\"multiValued\":false,\"values\":[{}]}",
                 "{\"multiValued\":false,\"values\":[{\"stringValue\":\"a\",\"integerValue\":1}]}",
                 "{\"multiValued\":true,\"values\":[{\"nullValue\":true}]}",
                 "{\"multiValued\":false,\"values\":[{\"nullValue\":false}]}"
         }) {
-            assertThatThrownBy(() -> callback.call("{\"nodeRef\":\"doc\",\"properties\":{\"my:value\":" + property + "}}"))
+            assertThatThrownBy(() -> callback.call(String.format("{\"nodeRef\":\"doc\",\"properties\":{\"my:value\":%s}}", property)))
                     .isInstanceOf(RuntimeException.class);
         }
         assertThat(requests).isEmpty();

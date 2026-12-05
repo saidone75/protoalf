@@ -99,7 +99,7 @@ public class UnrestSdkAutoConfiguration {
                         throw new IllegalStateException("Unknown Object method");
                 };
             }
-            throw SdkErrors.notImplemented(method.getDeclaringClass().getSimpleName() + "#" + method.getName());
+            throw SdkErrors.notImplemented(String.format("%s#%s", method.getDeclaringClass().getSimpleName(), method.getName()));
         }
     }
 }

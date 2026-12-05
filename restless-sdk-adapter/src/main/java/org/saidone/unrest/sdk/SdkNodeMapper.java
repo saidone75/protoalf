@@ -1,5 +1,7 @@
 package org.saidone.unrest.sdk;
 
+import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.alfresco.core.model.ContentInfo;
 import org.alfresco.core.model.Node;
 import org.alfresco.core.model.UserInfo;
@@ -15,8 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Maps typed repository metadata to original SDK DTOs without inventing fields absent in the representation. */
+@UtilityClass
 final class SdkNodeMapper {
-    private SdkNodeMapper() {}
     private static final DateTimeFormatter PROPERTY_DATE = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSZ").withZone(ZoneOffset.UTC);
 
     static <T extends Node> T map(T target, org.saidone.unrest.api.Node node, SdkNodeSelection selection, boolean single, String operation) {
@@ -25,15 +27,15 @@ final class SdkNodeMapper {
         if (selection.selected("parentId") && !node.getParentRef().isEmpty()) target.setParentId(id(node.getParentRef()));
         if (!selection.needsMetadata()) return target;
         if (!node.hasMetadata()) throw SdkErrors.notImplemented(operation); // Do not fake a full response from an older server.
-        var metadata = node.getMetadata();
+        val metadata = node.getMetadata();
         if (selection.selected("isLink") && metadata.hasIsLink()) target.setIsLink(metadata.getIsLink());
         if (selection.selected("isLocked") && metadata.hasIsLocked()) target.setIsLocked(metadata.getIsLocked());
         if (selection.selected("isFavorite") && metadata.hasIsFavorite()) target.setIsFavorite(metadata.getIsFavorite());
         if (selection.selected("allowableOperations") && metadata.getAllowableOperationsCount() > 0)
             target.setAllowableOperations(metadata.getAllowableOperationsList());
         if (selection.selected("path") && metadata.hasPath()) {
-            var path = metadata.getPath();
-            var value = new org.alfresco.core.model.PathInfo().elements(path.getElementsList().stream()
+            val path = metadata.getPath();
+            val value = new org.alfresco.core.model.PathInfo().elements(path.getElementsList().stream()
                     .map(element -> new org.alfresco.core.model.PathElement().id(element.getId())
                             .name(element.getName()).nodeType(element.getType()).aspectNames(element.getAspectsList()))
                     .toList());
@@ -41,11 +43,11 @@ final class SdkNodeMapper {
             target.setPath(value);
         }
         if (selection.selected("permissions") && metadata.hasPermissions()) {
-            var permissions = metadata.getPermissions();
-            var value = new org.alfresco.core.model.PermissionsInfo().isInheritanceEnabled(permissions.getInherits())
+            val permissions = metadata.getPermissions();
+            val value = new org.alfresco.core.model.PermissionsInfo().isInheritanceEnabled(permissions.getInherits())
                     .settable(permissions.getSettableList());
-            for (var entry : permissions.getEntriesList()) {
-                var permission = new org.alfresco.core.model.PermissionElement().authorityId(entry.getAuthority())
+            for (val entry : permissions.getEntriesList()) {
+                val permission = new org.alfresco.core.model.PermissionElement().authorityId(entry.getAuthority())
                         .name(entry.getName()).accessStatus(org.alfresco.core.model.PermissionElement.AccessStatusEnum.valueOf(entry.getStatus()));
                 if (entry.getLocal()) value.addLocallySetItem(permission);
                 else value.addInheritedItem(permission);
@@ -54,21 +56,21 @@ final class SdkNodeMapper {
         }
         if (selection.selected("association") && metadata.hasAssociation()
                 && target instanceof org.alfresco.core.model.NodeChildAssociation child) {
-            var association = metadata.getAssociation();
+            val association = metadata.getAssociation();
             child.setAssociation(new org.alfresco.core.model.ChildAssociationInfo()
                     .assocType(association.getType()).isPrimary(association.getPrimary()));
         }
         if (selection.selected("definition") && metadata.hasDefinition()) {
-            var definition = new org.alfresco.core.model.Definition();
-            for (var entry : metadata.getDefinition().getPropertiesList()) {
-                var property = new org.alfresco.core.model.Property().id(entry.getName()).dataType(entry.getType())
+            val definition = new org.alfresco.core.model.Definition();
+            for (val entry : metadata.getDefinition().getPropertiesList()) {
+                val property = new org.alfresco.core.model.Property().id(entry.getName()).dataType(entry.getType())
                         .isMultiValued(entry.getMultiValued()).isMandatory(entry.getMandatory())
                         .isMandatoryEnforced(entry.getMandatoryEnforced()).isProtected(entry.getProtected());
                 if (entry.hasDefaultValue()) property.setDefaultValue(entry.getDefaultValue());
                 if (!entry.getTitle().isEmpty()) property.setTitle(entry.getTitle());
                 if (!entry.getDescription().isEmpty()) property.setDescription(entry.getDescription());
-                for (var entryConstraint : entry.getConstraintsList()) {
-                    var constraint = new org.alfresco.core.model.Constraint().id(entryConstraint.getId())
+                for (val entryConstraint : entry.getConstraintsList()) {
+                    val constraint = new org.alfresco.core.model.Constraint().id(entryConstraint.getId())
                             .type(entryConstraint.getType());
                     if (!entryConstraint.getTitle().isEmpty()) constraint.setTitle(entryConstraint.getTitle());
                     if (!entryConstraint.getDescription().isEmpty()) constraint.setDescription(entryConstraint.getDescription());
@@ -88,8 +90,8 @@ final class SdkNodeMapper {
         if (selection.selected("createdByUser") && metadata.hasCreatedBy()) target.setCreatedByUser(user(metadata.getCreatedBy()));
         if (selection.selected("modifiedByUser") && metadata.hasModifiedBy()) target.setModifiedByUser(user(metadata.getModifiedBy()));
         if (selection.selected("content") && metadata.hasContent()) {
-            var content = metadata.getContent();
-            var value = new ContentInfo().mimeType(content.getMimetype()).sizeInBytes(content.getSize());
+            val content = metadata.getContent();
+            val value = new ContentInfo().mimeType(content.getMimetype()).sizeInBytes(content.getSize());
             if (!content.getEncoding().isEmpty()) value.encoding(content.getEncoding());
             if (!metadata.getMimetypeName().isEmpty()) value.mimeTypeName(metadata.getMimetypeName());
             target.setContent(value);
@@ -97,10 +99,10 @@ final class SdkNodeMapper {
         if (selection.selected("aspectNames") && selection.aspects && metadata.getAspectsCount() > 0)
             target.setAspectNames(metadata.getAspectsList());
         if (selection.selected("properties") && selection.properties) {
-            var properties = new LinkedHashMap<String, Object>();
+            val properties = new LinkedHashMap<String, Object>();
             metadata.getPropertiesMap().forEach((name, value) -> {
                 if (selection.includeProperty(name, single)) {
-                    var mapped = property(value, operation);
+                    val mapped = property(value, operation);
                     if (mapped != null && !mapped.equals("")) properties.put(name, mapped);
                 }
             });

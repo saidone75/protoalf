@@ -84,7 +84,7 @@ class GrpcNodeArchiveServiceTest {
     }
 
     private static List<NodeRef> archived(int from, int count) {
-        return IntStream.range(from, from + count).mapToObj(i -> new NodeRef(ARCHIVE, "node-" + i)).collect(Collectors.toList());
+        return IntStream.range(from, from + count).mapToObj(i -> new NodeRef(ARCHIVE, String.format("node-%s", i))).collect(Collectors.toList());
     }
 
     @Test

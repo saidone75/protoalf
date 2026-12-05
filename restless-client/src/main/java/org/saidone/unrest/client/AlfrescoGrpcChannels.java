@@ -1,5 +1,6 @@
 package org.saidone.unrest.client;
 
+import lombok.experimental.UtilityClass;
 import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
 import io.grpc.ManagedChannel;
@@ -14,10 +15,9 @@ import java.util.Objects;
 /**
  * Creates channels to the restless-platform module.
  */
+@UtilityClass
 public final class AlfrescoGrpcChannels {
 
-    private AlfrescoGrpcChannels() {
-    }
 
     /**
      * A channel to {@code host:port}. It connects lazily, on the first call; shut it down when done.
@@ -60,7 +60,7 @@ public final class AlfrescoGrpcChannels {
     /** Allocates channels only after validating the bound, cleaning up a partially constructed pool. */
     static AlfrescoGrpcChannelPool createPool(int size, ChannelFactory factory) throws IOException {
         if (size < 1 || size > AlfrescoGrpcChannelPool.MAX_CHANNELS)
-            throw new IllegalArgumentException("Channel count must be 1.." + AlfrescoGrpcChannelPool.MAX_CHANNELS);
+            throw new IllegalArgumentException(String.format("Channel count must be 1..%s", AlfrescoGrpcChannelPool.MAX_CHANNELS));
         val channels = new ArrayList<ManagedChannel>(size);
         try {
             for (int index = 0; index < size; index++) channels.add(Objects.requireNonNull(factory.create()));

@@ -1,5 +1,7 @@
 package org.saidone.unrest.client;
 
+import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.saidone.unrest.api.Property;
 import org.saidone.unrest.api.PropertyValue;
 
@@ -16,9 +18,9 @@ import java.util.function.Function;
  * <p>The repository validates value kinds and cardinality against its dictionary; scalars and lists are never
  * implicitly interchanged. These factories do not depend on Alfresco repository classes.
  */
+@UtilityClass
 public final class Properties {
 
-    private Properties() {}
 
     public static Property text(String value) { return scalar(string(value)); }
     public static Property texts(String... values) { return list(values, Properties::string); }
@@ -45,7 +47,7 @@ public final class Properties {
     }
 
     private static <T> Property list(T[] values, Function<T, PropertyValue> convert) {
-        var property = Property.newBuilder().setMultiValued(true);
+        val property = Property.newBuilder().setMultiValued(true);
         for (T value : values) property.addValues(convert.apply(Objects.requireNonNull(value, "List values cannot be null")));
         return property.build();
     }

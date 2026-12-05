@@ -43,7 +43,7 @@ final class ContentDownloads implements AutoCloseable {
         slots = new Semaphore(concurrency);
         executor = new ThreadPoolExecutor(concurrency, concurrency, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(concurrency), task -> {
-                    var thread = new Thread(task, "alfresco-download");
+                    val thread = new Thread(task, "alfresco-download");
                     thread.setDaemon(true);
                     return thread;
                 });
@@ -67,8 +67,8 @@ final class ContentDownloads implements AutoCloseable {
             return;
         }
         @SuppressWarnings("unchecked")
-        var observer = (ServerCallStreamObserver<DownloadContentResponse>) response;
-        var download = new Download(content, observer, range);
+        val observer = (ServerCallStreamObserver<DownloadContentResponse>) response;
+        val download = new Download(content, observer, range);
         active.add(download);
         try {
             observer.setOnCancelHandler(download::cancel);
@@ -160,7 +160,7 @@ final class ContentDownloads implements AutoCloseable {
                         continue;
                     }
                     if (pending == null) {
-                        var stream = input.get();
+                        InputStream stream = input.get();
                         if (stream == null) {
                             val offset = info.getRangeOffset();
                             val channel = offset > 0 ? content.reader.getReadableChannel() : null;
@@ -223,7 +223,7 @@ final class ContentDownloads implements AutoCloseable {
         void fail(Throwable failure) {
             if (!finish() || observer.isCancelled()) return;
             log.warn("Content download failed", failure);
-            var status = failure instanceof RejectedExecutionException
+            val status = failure instanceof RejectedExecutionException
                     ? Status.UNAVAILABLE.withDescription("Content download executor unavailable")
                     : Status.INTERNAL.withDescription("Content download failed");
             observer.onError(status.asRuntimeException());
@@ -238,7 +238,7 @@ final class ContentDownloads implements AutoCloseable {
         }
 
         private void closeInput() {
-            var stream = input.getAndSet(null);
+            val stream = input.getAndSet(null);
             if (stream == null) return;
             try {
                 stream.close();

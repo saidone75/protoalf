@@ -1,17 +1,17 @@
 package org.saidone.unrest.sdk;
 
+import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.saidone.unrest.api.DownloadRange;
 
 import java.util.regex.Pattern;
 
 /** Converts a single HTTP range to the transport's byte selection. */
+@UtilityClass
 final class SdkContentRange {
 
     private static final Pattern SINGLE_RANGE = Pattern.compile("bytes=([0-9]*)-([0-9]*)");
 
-    private SdkContentRange() {
-    }
 
     static DownloadRange parse(String header) {
         if (header.length() > 128)

@@ -130,7 +130,7 @@ class ContentDownloadsTest {
     }
 
     private static ContentFetcher.ContentStream content(InputStream input) {
-        var reader = mock(ContentReader.class);
+        val reader = mock(ContentReader.class);
         when(reader.getContentInputStream()).thenReturn(input);
         return new ContentFetcher.ContentStream(ContentInfo.getDefaultInstance(), reader);
     }
@@ -175,21 +175,21 @@ class ContentDownloadsTest {
 
     @Test
     void pausesWithoutReadingAheadAndResumesInOrder() throws Exception {
-        var bytes = new byte[3 * GrpcContentService.DOWNLOAD_CHUNK_SIZE + 7];
+        val bytes = new byte[3 * GrpcContentService.DOWNLOAD_CHUNK_SIZE + 7];
         for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) i;
-        var reads = new AtomicInteger();
-        var closed = new AtomicInteger();
-        var input = new ByteArrayInputStream(bytes) {
+        val reads = new AtomicInteger();
+        val closed = new AtomicInteger();
+        val input = new ByteArrayInputStream(bytes) {
             @Override public synchronized int read(byte[] buffer, int offset, int length) {
                 reads.incrementAndGet();
                 return super.read(buffer, offset, length);
             }
             @Override public void close() { closed.incrementAndGet(); }
         };
-        var content = content(input);
-        var response = new Response();
+        val content = content(input);
+        val response = new Response();
         response.pauseAfterData = true;
-        try (var downloads = new ContentDownloads(1)) {
+        try (val downloads = new ContentDownloads(1)) {
             downloads.start(content, response);
             verify(content.reader, never()).getContentInputStream();
             response.resume();
@@ -203,8 +203,8 @@ class ContentDownloadsTest {
             assertTrue(response.completed);
             assertNull(response.error);
             assertEquals(1, response.messages.stream().filter(DownloadContentResponse::hasInfo).count());
-            var output = new java.io.ByteArrayOutputStream();
-            for (var message : response.messages) message.getData().writeTo(output);
+            val output = new java.io.ByteArrayOutputStream();
+            for (val message : response.messages) message.getData().writeTo(output);
             assertArrayEquals(bytes, output.toByteArray());
             assertEquals(1, closed.get());
         }
@@ -212,13 +212,13 @@ class ContentDownloadsTest {
 
     @Test
     void cancellingAPausedTransferClosesItsStreamAndReleasesCapacity() throws Exception {
-        var closed = new AtomicInteger();
-        var input = new ByteArrayInputStream(new byte[2 * GrpcContentService.DOWNLOAD_CHUNK_SIZE]) {
+        val closed = new AtomicInteger();
+        val input = new ByteArrayInputStream(new byte[2 * GrpcContentService.DOWNLOAD_CHUNK_SIZE]) {
             @Override public void close() { closed.incrementAndGet(); }
         };
-        var response = new Response();
+        val response = new Response();
         response.pauseAfterData = true;
-        try (var downloads = new ContentDownloads(1)) {
+        try (val downloads = new ContentDownloads(1)) {
             downloads.start(content(input), response);
             response.resume();
             await(response.firstData);
@@ -226,7 +226,7 @@ class ContentDownloadsTest {
             assertEquals(1, closed.get());
             assertFalse(response.completed);
             assertNull(response.error);
-            var next = new Response();
+            val next = new Response();
             next.ready.set(true);
             downloads.start(new ContentFetcher.ContentStream(ContentInfo.getDefaultInstance(), null), next);
             await(next.terminal);
@@ -236,10 +236,10 @@ class ContentDownloadsTest {
 
     @Test
     void cancellationClosesAnInputBlockedInRead() throws Exception {
-        var reading = new CountDownLatch(1);
-        var closed = new CountDownLatch(1);
-        var exited = new CountDownLatch(1);
-        var input = new InputStream() {
+        val reading = new CountDownLatch(1);
+        val closed = new CountDownLatch(1);
+        val exited = new CountDownLatch(1);
+        val input = new InputStream() {
             @Override public int read() throws IOException {
                 reading.countDown();
                 try {
@@ -252,9 +252,9 @@ class ContentDownloadsTest {
             }
             @Override public void close() { closed.countDown(); }
         };
-        var response = new Response();
+        val response = new Response();
         response.ready.set(true);
-        try (var downloads = new ContentDownloads(1)) {
+        try (val downloads = new ContentDownloads(1)) {
             downloads.start(content(input), response);
             await(reading);
             response.cancel();
@@ -267,14 +267,14 @@ class ContentDownloadsTest {
 
     @Test
     void boundsActiveTransfersAndCancelsPausedTransfersOnShutdown() throws Exception {
-        var downloads = new ContentDownloads(2);
+        val downloads = new ContentDownloads(2);
         try {
-            var content = content(new ByteArrayInputStream(new byte[0]));
-            var first = new Response();
-            var second = new Response();
+            val content = content(new ByteArrayInputStream(new byte[0]));
+            val first = new Response();
+            val second = new Response();
             downloads.start(content, first);
             downloads.start(content, second);
-            var rejected = new Response();
+            val rejected = new Response();
             downloads.start(content, rejected);
             await(rejected.terminal);
             assertEquals(Status.Code.RESOURCE_EXHAUSTED, Status.fromThrowable(rejected.error).getCode());
@@ -283,7 +283,7 @@ class ContentDownloadsTest {
             first.resume();
             second.resume();
             verify(content.reader, never()).getContentInputStream();
-            var stopped = new Response();
+            val stopped = new Response();
             downloads.start(content, stopped);
             await(stopped.terminal);
             assertEquals(Status.Code.UNAVAILABLE, Status.fromThrowable(stopped.error).getCode());
@@ -292,11 +292,11 @@ class ContentDownloadsTest {
 
     @Test
     void readinessLostDuringReadRetainsOnlyOneChunkUntilResume() throws Exception {
-        var response = new Response();
-        var read = new CountDownLatch(1);
-        var input = new ByteArrayInputStream(new byte[] {1, 2, 3}) {
+        val response = new Response();
+        val read = new CountDownLatch(1);
+        val input = new ByteArrayInputStream(new byte[] {1, 2, 3}) {
             @Override public synchronized int read(byte[] bytes, int offset, int length) {
-                int count = super.read(bytes, offset, length);
+                val count = super.read(bytes, offset, length);
                 if (count > 0) {
                     response.ready.set(false);
                     read.countDown();
@@ -305,7 +305,7 @@ class ContentDownloadsTest {
             }
         };
         response.ready.set(true);
-        try (var downloads = new ContentDownloads(1)) {
+        try (val downloads = new ContentDownloads(1)) {
             downloads.start(content(input), response);
             await(read);
             assertEquals(1, response.messages.size()); // Header only: the read chunk must wait.
@@ -319,21 +319,21 @@ class ContentDownloadsTest {
 
     @Test
     void cancellationWhileOpeningClosesTheStreamAsSoonAsItArrives() throws Exception {
-        var opening = new CountDownLatch(1);
-        var allowOpen = new CountDownLatch(1);
-        var closed = new CountDownLatch(1);
-        var input = new ByteArrayInputStream(new byte[] {1}) {
+        val opening = new CountDownLatch(1);
+        val allowOpen = new CountDownLatch(1);
+        val closed = new CountDownLatch(1);
+        val input = new ByteArrayInputStream(new byte[] {1}) {
             @Override public void close() { closed.countDown(); }
         };
-        var reader = mock(ContentReader.class);
+        val reader = mock(ContentReader.class);
         when(reader.getContentInputStream()).thenAnswer(invocation -> {
             opening.countDown();
             await(allowOpen);
             return input;
         });
-        var response = new Response();
+        val response = new Response();
         response.ready.set(true);
-        try (var downloads = new ContentDownloads(1)) {
+        try (val downloads = new ContentDownloads(1)) {
             downloads.start(new ContentFetcher.ContentStream(ContentInfo.getDefaultInstance(), reader), response);
             await(opening);
             response.cancel();
@@ -347,19 +347,19 @@ class ContentDownloadsTest {
 
     @Test
     void readFailureClosesTheStreamAndReleasesCapacity() throws Exception {
-        var closed = new AtomicInteger();
-        var input = new InputStream() {
+        val closed = new AtomicInteger();
+        val input = new InputStream() {
             @Override public int read() throws IOException { throw new IOException("broken content"); }
             @Override public void close() { closed.incrementAndGet(); }
         };
-        var response = new Response();
+        val response = new Response();
         response.ready.set(true);
-        try (var downloads = new ContentDownloads(1)) {
+        try (val downloads = new ContentDownloads(1)) {
             downloads.start(content(input), response);
             await(response.terminal);
             assertEquals(Status.Code.INTERNAL, Status.fromThrowable(response.error).getCode());
             assertEquals(1, closed.get());
-            var next = new Response();
+            val next = new Response();
             next.ready.set(true);
             downloads.start(new ContentFetcher.ContentStream(ContentInfo.getDefaultInstance(), null), next);
             await(next.terminal);

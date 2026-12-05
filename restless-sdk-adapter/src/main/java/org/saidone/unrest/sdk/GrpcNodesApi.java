@@ -295,9 +295,9 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
                         throw SdkErrors.notImplemented(operation);
                     val length = info.getRangeLength();
                     if (length == 0)
-                        throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? "bytes */" + size : null, errorDecoder);
+                        throw SdkErrors.rangeNotSatisfiable(operation, size >= 0 ? String.format("bytes */%s", size) : null, errorDecoder);
                     val start = info.getRangeOffset();
-                    headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + (start + length - 1) + "/" + size);
+                    headers.set(HttpHeaders.CONTENT_RANGE, String.format("bytes %s-%s/%s", start, start + length - 1, size));
                     headers.setContentLength(length);
                     response = ResponseEntity.status(206).headers(headers).body(new InputStreamResource(stream));
                 }
@@ -335,7 +335,7 @@ public final class GrpcNodesApi extends UnsupportedNodesApi {
     private static final Set<String> PREVIEW_TYPES = Set.of("application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp", "text/plain");
 
     private static boolean previewable(MediaType type) {
-        return PREVIEW_TYPES.contains((type.getType() + "/" + type.getSubtype()).toLowerCase(Locale.ROOT));
+        return PREVIEW_TYPES.contains(String.format("%s/%s", type.getType(), type.getSubtype()).toLowerCase(Locale.ROOT));
     }
 
     private static MediaType contentType(String mimetype) {
