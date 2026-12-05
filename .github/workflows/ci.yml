@@ -47,11 +47,11 @@ jobs:
         with:
           name: unrest-jars
           path: |
-            unrest-platform/target/unrest-platform-*.jar
-            unrest-client/target/unrest-client-*.jar
-            unrest-sdk-adapter/target/unrest-sdk-adapter-*.jar
-            unrest-mcp/target/unrest-mcp.jar
-            unrest-examples/target/unrest-examples.jar
+            restless-platform/target/restless-platform-*.jar
+            restless-client/target/restless-client-*.jar
+            restless-sdk-adapter/target/restless-sdk-adapter-*.jar
+            restless-mcp/target/restless-mcp.jar
+            restless-examples/target/restless-examples.jar
             !**/target/*-tests.jar
           if-no-files-found: error
           retention-days: 7

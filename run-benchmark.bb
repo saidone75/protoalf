@@ -376,7 +376,7 @@ Exit codes: 0 success, 2 regression, 1 failure, 130 interruption.")
             (doseq [fixture corpus]
               (let [label (:label fixture) large? (= label "100MiB")]
                 (println (str "Benchmarking " label "..."))
-                (command! context [(str (fs/path repo "unrest-client/src/test/benchmark/run.sh")) (str "--nodes=" (get fixture :id ""))
+                (command! context [(str (fs/path repo "restless-client/src/test/benchmark/run.sh")) (str "--nodes=" (get fixture :id ""))
                                    (str "--scenarios=" (get fixture :scenario "download"))
                                    (str "--protocols=" (str/join "," (get fixture :protocols ["rest" "grpc"])))
                                    (str "--folder=" (get fixture :folder "-root-")) (str "--page-size=" (:page-size args))
