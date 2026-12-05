@@ -71,6 +71,8 @@ SDK writes use the SDK `fields` and supported `include` options to map the resul
 
 Add `org.saidone:restless-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.restless.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
 
+For applications running Spring Boot 4.2.0 with the Alfresco SDK starter, import the Spring Cloud 2026.0.0 BOM to align the starter's transitive Spring Cloud and OpenFeign dependencies. The `restless-examples` POM shows this setup.
+
 Enable replacement in `application.yml`:
 
 ```yaml

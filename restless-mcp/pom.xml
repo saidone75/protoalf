@@ -31,7 +31,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
     <properties>
         <java.version>21</java.version>
-        <spring-boot.version>4.2.0</spring-boot.version>
         <spring-ai.version>2.1.0</spring-ai.version>
     </properties>
 
