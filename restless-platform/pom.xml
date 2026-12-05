@@ -423,7 +423,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
             <plugin>
                 <groupId>com.github.blutorange</groupId>
                 <artifactId>closure-compiler-maven-plugin</artifactId>
-                <version>2.28.0</version>
+                <version>3.1.0</version>
                 <executions>
                     <!-- Compress the JS files under the assembly folder -->
                     <execution>
