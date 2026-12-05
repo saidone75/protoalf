@@ -2,7 +2,7 @@
 
 Opt-in, read-only end-to-end benchmark in the client's test sources. It is not packaged in the client JAR and does not run during normal Maven tests or CI. The ordinary `*Test` classes verify the harness against local fake HTTP/gRPC servers; their timings are not ACS performance results.
 
-The low-level runner requires JDK 21+, Maven and a running ACS instance with the matching UnRest platform module. It does not start Docker, create/edit/delete fixture nodes, or clear caches. The automated wrapper below handles Docker lifecycle and download fixtures.
+The low-level runner requires JDK 21+, Maven and a running ACS instance with the matching restless-alfresco platform module. It does not start Docker, create/edit/delete fixture nodes, or clear caches. The automated wrapper below handles Docker lifecycle and download fixtures.
 
 ## Automated Docker regression run
 
@@ -99,24 +99,24 @@ export BENCH_GRPC_CA=/tmp/unrest-benchmark-ca.crt
 `BENCH_GRPC_AUTHORITY` optionally overrides the verified TLS hostname. A missing/empty CA selects plaintext, which the platform accepts only on loopback. HTTPS REST endpoints use the JDK trust store. The default stack uses plaintext REST and TLS gRPC: record this difference when interpreting results.
 
 ```bash
-./unrest-client/src/test/benchmark/run.sh \
+./restless-client/src/test/benchmark/run.sh \
   --nodes=DOCUMENT_ID_1,DOCUMENT_ID_2 \
   --folder=FOLDER_ID \
   --scenarios=node,list,download \
   --concurrency=1,4,8 \
   --requests=200 --warmup=20 --repetitions=3 \
-  --output=unrest-client/target/benchmark/baseline-reads
+  --output=restless-client/target/benchmark/baseline-reads
 ```
 
 Measure the current repeated-extraction path separately, before implementing a cache:
 
 ```bash
-./unrest-client/src/test/benchmark/run.sh \
+./restless-client/src/test/benchmark/run.sh \
   --nodes=PDF_DOCUMENT_ID \
   --scenarios=text --protocols=grpc \
   --text-chunk-bytes=100000 \
   --concurrency=1,4 --requests=30 --warmup=5 --repetitions=3 \
-  --output=unrest-client/target/benchmark/baseline-text
+  --output=restless-client/target/benchmark/baseline-text
 ```
 
 Repeat with larger text slices (up to `2097152`) to quantify the effect of repeated extraction/RPCs. Keep the corpus, user, ACS settings, chunk sizes and hardware identical for before/after cache comparisons. Plain-text controls help separate extraction work from paging/transport overhead.

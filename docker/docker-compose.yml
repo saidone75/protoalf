@@ -1,6 +1,6 @@
 # Full development stack: Alfresco (with the gRPC module) + its dependencies + the Spring AI MCP server.
 # Build the modules first (`mvn package` from the repository root), or simply use `run.sh build_start` / `run.bat build_start`.
-# Stable Compose project identity: preserve existing named volumes after the UnRest rename.
+# Stable Compose project identity: preserve existing named volumes after the restless-alfresco rename.
 name: protoalf
 
 services:
@@ -15,8 +15,8 @@ services:
   acs:
     image: unrest-acs:development
     build:
-      # Filtered Dockerfile + module JAR, produced by `mvn package` in unrest-platform
-      context: ../unrest-platform/target
+      # Filtered Dockerfile + module JAR, produced by `mvn package` in restless-platform
+      context: ../restless-platform/target
       dockerfile: ./Dockerfile
     environment:
       JAVA_TOOL_OPTIONS: "-Dencryption.keystore.type=JCEKS -Dencryption.cipherAlgorithm=AES/CBC/PKCS5Padding -Dencryption.keyAlgorithm=AES -Dencryption.keystore.location=/usr/local/tomcat/shared/classes/alfresco/extension/keystore/keystore -Dmetadata-keystore.password=mp6yc0UD9e -Dmetadata-keystore.aliases=metadata -Dmetadata-keystore.metadata.password=oKIWzVdEdA -Dmetadata-keystore.metadata.algorithm=AES"
@@ -135,9 +135,9 @@ services:
 
   # Spring AI MCP server: gRPC client of Alfresco, MCP endpoint at http://localhost:8090/mcp
   mcp:
-    image: unrest-mcp:development
+    image: restless-mcp:development
     build:
-      context: ../unrest-mcp
+      context: ../restless-mcp
       dockerfile: ./Dockerfile
     environment:
       # Dedicated non-admin user: every tool call (reads and writes) runs with its permissions

@@ -1,21 +1,21 @@
-# UnRest
+# restless-alfresco
 
-[![CI](https://github.com/saidone75/unrest-alfresco/actions/workflows/ci.yml/badge.svg)](https://github.com/saidone75/unrest-alfresco/actions/workflows/ci.yml)
-[![Javadoc](https://github.com/saidone75/unrest-alfresco/actions/workflows/publish-javadoc.yml/badge.svg)](https://saidone75.github.io/unrest-alfresco/javadoc/)
+[![CI](https://github.com/saidone75/restless-alfresco/actions/workflows/ci.yml/badge.svg)](https://github.com/saidone75/restless-alfresco/actions/workflows/ci.yml)
+[![Javadoc](https://github.com/saidone75/restless-alfresco/actions/workflows/publish-javadoc.yml/badge.svg)](https://saidone75.github.io/restless-alfresco/javadoc/)
 
 Alfresco repository services over **gRPC**, with a Java client and an **MCP server**.
 Work in progress.
 
 ## Modules
 
-- `unrest-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
-- `unrest-client`: one Java client per repository service, sharing ticket authentication and streaming support.
-- `unrest-sdk-adapter`: Alfresco SDK 7.x adapter for node operations, ticket lifecycle, person lookup and group memberships ([coverage and setup](doc/SDK-ADAPTER.md)).
-- `unrest-mcp`: Spring AI MCP server using the gRPC client.
-- `unrest-examples`: Spring Boot examples for direct gRPC and SDK usage ([run instructions](unrest-examples/README.md)).
+- `restless-platform`: Alfresco 7 repository module exposing gRPC services aligned with Alfresco APIs.
+- `restless-client`: one Java client per repository service, sharing ticket authentication and streaming support.
+- `restless-sdk-adapter`: Alfresco SDK 7.x adapter for node operations, ticket lifecycle, person lookup and group memberships ([coverage and setup](doc/SDK-ADAPTER.md)).
+- `restless-mcp`: Spring AI MCP server using the gRPC client.
+- `restless-examples`: Spring Boot examples for direct gRPC and SDK usage ([run instructions](restless-examples/README.md)).
 
 The shared contract is in [`proto/unrest/v1/alfresco.proto`](proto/unrest/v1/alfresco.proto).
-API details are in the [Javadoc](https://saidone75.github.io/unrest-alfresco/javadoc/).
+API details are in the [Javadoc](https://saidone75.github.io/restless-alfresco/javadoc/).
 Folder listings can skip exact totals; existing calls keep exact counting by default.
 Listings and searches return name, type and properties by default; use a `*` field mask or `NodeServiceClient.getNode` for complete snapshots.
 

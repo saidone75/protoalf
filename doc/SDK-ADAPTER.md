@@ -1,6 +1,6 @@
 # Alfresco SDK adapter
 
-`unrest-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi` and `GroupsApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
+`restless-sdk-adapter` targets **Alfresco Java SDK 7.x**, using its original `NodesApi`, `AuthenticationApi`, `PeopleApi` and `GroupsApi` interfaces, DTOs and Spring `ResponseEntity` results. Java 17+ is required. Compatibility across SDK minor releases still requires validation; keep the application's SDK starter version aligned with the adapter's `alfresco-sdk.version` Maven property.
 
 This is an initial, partial implementation. **Unsupported operations and options return Feign exceptions with status 501 and a JSON error envelope. There is no REST fallback.** Matching interface signatures does not yet imply complete REST semantic parity.
 
@@ -48,7 +48,7 @@ SDK writes use the SDK `fields` and supported `include` options to map the resul
 
 ## Existing SDK Spring Boot application
 
-Add `org.saidone:unrest-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.unrest.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
+Add `org.saidone:restless-sdk-adapter:1.0-SNAPSHOT` alongside the existing `alfresco-acs-java-rest-api-spring-boot-starter` with the same concrete SDK version as the adapter. Provide shared `NodeServiceClient` and `FileFolderServiceClient` beans from `org.saidone.unrest.client`, configured with the desired gRPC channel, shared ticket provider and deadlines. Their credentials determine the caller identity; Feign OAuth2/basic/delegated authentication is not automatically converted into gRPC tickets.
 
 Enable replacement in `application.yml`:
 
@@ -58,7 +58,7 @@ unrest:
     enabled: true
 ```
 
-A complete runnable setup using the real SDK starter is available in [unrest-examples](../unrest-examples/README.md). Its `sdk` profile includes the shared client beans, YAML settings and original `NodesApi` calls; the default profile retains the direct gRPC example.
+A complete runnable setup using the real SDK starter is available in [restless-examples](../restless-examples/README.md). Its `sdk` profile includes the shared client beans, YAML settings and original `NodesApi` calls; the default profile retains the direct gRPC example.
 
 The auto-configuration replaces SDK `*ApiClient` bean products in place, preserving their Spring names, qualifiers and primary metadata. `NodesApi` and `NodesApiClient` injections therefore resolve the same gRPC adapter without registering a competing client. `AuthenticationApi` and `AuthenticationApiClient` likewise resolve the same ticket adapter. Other SDK API clients become explicit 501 clients until implemented. Missing required shared gRPC clients fail startup; they do not cause a REST fallback. In the default disabled mode, existing SDK beans are untouched.
 
@@ -107,6 +107,6 @@ SDK content responses supply MIME type, length, disposition, modification time a
 
 Contract tests use original SDK types, in-process gRPC services and Spring contexts, including FactoryBean products. They cover default node/list metadata, optional includes, field filtering, typed property/date/user mapping, minimal backend projections, pagination/deletion, preflight rejection of unsupported options, all remaining NodesApi methods returning 501, error mapping, opt-in/disabled wiring and absence of REST delegation. Live Alfresco comparisons and a matrix of SDK minor versions remain outstanding. No benchmark was run for this implementation.
 
-## UnRest naming
+## restless-alfresco naming
 
-Java packages, including generated API classes, now use `org.saidone.unrest`; the shared source contract is `proto/unrest/v1/alfresco.proto`. Existing Java consumers must update imports and rebuild. The wire namespace `protoalf.v1`, server configuration keys `protoalf.*`, `PROTOALF_*` environment options, previous Alfresco module alias, Compose project identity and benchmark fixture seeds remain legacy compatibility identifiers. Changing them blindly would break existing connections, configuration, persisted volumes or baseline fingerprints. They are not names used for new modules or adapter classes.
+Java packages, including generated API classes, now use `org.saidone.unrest`; the shared source contract is `proto/unrest/v1/alfresco.proto`. Existing Java consumers must update imports and rebuild. The wire namespace `protoalf.v1`, server configuration keys `protoalf.*`, `PROTOALF_*` environment options, previous Alfresco module aliases, Compose project identity and benchmark fixture seeds remain legacy compatibility identifiers. Changing them blindly would break existing connections, configuration, persisted volumes or baseline fingerprints. They are not names used for new modules or adapter classes.
